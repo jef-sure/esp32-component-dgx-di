@@ -1,5 +1,41 @@
 # Changes
 
+## 0.2.0 - 2026-11-21
+
+On DGX 0.12.0, whose fonts are constants and whose calls that DGX 1.0 takes
+away warn: DGX-DI uses none of those, and its keyboard takes a font as a
+constant. Checked by the host tests against DGX 0.12.0; by a program of
+every part of DGX-DI built with ESP-IDF 5.5.5, 6.0.3 and 6.1 for the ESP32
+and the ESP32-P4 and with 5.5.5 and 6.1 for the linux target, and run there;
+by examples/touch_check built with 5.5.5, 6.0.3 and 6.1 for the ESP32-S3 and
+with 6.1 for the linux target; with DGX 0.12.0 of the registry, all with no
+warning. The keyboard, its labels and the pad are drawn the same, pixel for
+pixel, as by 0.1.7 on DGX 0.11.5. Not run on a board.
+
+Changes a program may see:
+
+- **`jef-sure/dgx` ^0.12.0.**
+- **`dgx_di_keyboard_open()` takes a `const dgx_font_t *`**, and
+  `dgx_di_keyboard_t` keeps it so: give it `&dgx_font_keys`. A program that
+  copies `kb.font` into a `dgx_font_t *` gets an error under ESP-IDF.
+  `dgx_font_keys()`, as programs wrote it before, builds with a warning of
+  DGX until DGX 1.0.
+
+Other:
+
+- **The names of DGX 0.12** in the sources, the example and the tests:
+  `dgx_fill_circle()`, `dgx_fill_triangle()`, `dgx_draw_thick_line()`,
+  `dgx_screen_batch_begin()` and `_end()`, the labels drawn and measured by
+  `dgx_font_draw()` and `dgx_font_bounds()` with a `dgx_font_context_t`,
+  `dgx_vscreen.h`. DGX-DI builds with no warning of a deprecated name.
+- **The keyboard editor** reads a font of DGX as a constant, as font2c writes
+  it since DGX 0.12, and as a function, as font2c wrote it before.
+- **examples/touch_check** on DGX ^0.12.0, its font `&dgx_font_check`.
+- **README:** `&dgx_font_keys`, `DGX_VSCREEN_SCALE()` in the recipe of the
+  pad, `const` in the table of the keyboard, the version.
+- **Host tests:** DGX's fonts taken as constants; the keyboard editor reads
+  each of them the same in both forms.
+
 ## 0.1.7 - 2026-11-18
 
 A mirror of the display: the keyboard and the pad drawn where the display

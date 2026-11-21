@@ -7,7 +7,7 @@
 
 #include "bus/dgx_bus_protocols.h"
 #include "dgx_di_pad.h"
-#include "drivers/vscreen.h"
+#include "dgx_vscreen.h"
 
 static const struct {
     int w, h, mm_w, mm_h;

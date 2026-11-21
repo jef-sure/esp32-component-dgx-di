@@ -15,7 +15,8 @@
 #include "dgx_di_keyboard.h"
 #include "dgx_draw.h"
 #include "dgx_font.h"
-#include "drivers/vscreen.h"
+#include "dgx_vscreen.h"
+#include "fonts/DejaVuSansBook32.h"
 
 typedef struct {
     dgx_di_device_t device;
@@ -98,8 +99,6 @@ static unsigned pixel(dgx_screen_t *s, int x, int y)
 {
     return (unsigned)s->get_pixel(s, x, y);
 }
-
-dgx_font_t *DejaVuSansBook32(void);
 
 enum { UNDER = 0x1234 }; /* what a screen of the mirror holds before the keyboard is drawn on it */
 
@@ -275,7 +274,7 @@ int main(void)
        label cut by them; with shift and a key held pressed, then on the other page with another held; the code's signs */
     {
         fill(display, 0);
-        CHECK(dgx_di_keyboard_open(&kb, display, MM_W, MM_H, dgx_di_keyboard_latin, dgx_di_keyboard_latin_size, DejaVuSansBook32(), NULL));
+        CHECK(dgx_di_keyboard_open(&kb, display, MM_W, MM_H, dgx_di_keyboard_latin, dgx_di_keyboard_latin_size, &DejaVuSansBook32, NULL));
         tap(19), one(mid_x(3), mid_y(3)); /* shift, R held */
         CHECK(kb.shift && kb.drawn[3] && !kb.drawn[2] && pixel(display, kb.keys[3].x + 3, mid_y(3)) == pressed);
         CHECK(mirror_differs(display, W, 8) == 0);

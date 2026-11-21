@@ -18,7 +18,7 @@
 #include "dgx_di_pad.h"
 #include "dgx_draw.h"
 #include "dgx_overlay.h"
-#include "drivers/vscreen.h"
+#include "dgx_vscreen.h"
 
 typedef struct {
     dgx_di_device_t device;

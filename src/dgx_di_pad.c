@@ -7,7 +7,7 @@
 #include "dgx_bits.h"
 #include "dgx_draw.h"
 #include "dgx_overlay.h"
-#include "drivers/vscreen.h"
+#include "dgx_vscreen.h"
 
 /*
  * The colors of the layer: 0 nothing; the rest as they are used, the rim and the signs of the default look first, then
@@ -255,8 +255,8 @@ static void rounded(dgx_screen_t *s, int x, int y, int w, int h, int r, uint32_t
     dgx_fill_rectangle(s, x + r, y, w - 2 * r, h, c);
     dgx_fill_rectangle(s, x, y + r, r, h - 2 * r, c);
     dgx_fill_rectangle(s, x + w - r, y + r, r, h - 2 * r, c);
-    dgx_solid_circle(s, x + r, y + r, r, c), dgx_solid_circle(s, x + w - 1 - r, y + r, r, c);
-    dgx_solid_circle(s, x + r, y + h - 1 - r, r, c), dgx_solid_circle(s, x + w - 1 - r, y + h - 1 - r, r, c);
+    dgx_fill_circle(s, x + r, y + r, r, c), dgx_fill_circle(s, x + w - 1 - r, y + r, r, c);
+    dgx_fill_circle(s, x + r, y + h - 1 - r, r, c), dgx_fill_circle(s, x + w - 1 - r, y + h - 1 - r, r, c);
 }
 
 /* the four ways along the axes: a cross's arms, the buttons of a way */
@@ -275,9 +275,9 @@ static void bar(dgx_screen_t *s, int x0, int y0, int x1, int y1, uint32_t c)
 static void chevron(dgx_screen_t *s, int x, int y, int dx, int dy, int d, int e, int w, uint32_t c)
 {
     const int px = x + dx * d, py = y + dy * d, bx = px - dx * e, by = py - dy * e;
-    dgx_draw_line_thick(s, bx - dy * e, by + dx * e, px, py, w, c);
-    dgx_draw_line_thick(s, px, py, bx + dy * e, by - dx * e, w, c);
-    if (w > 2) dgx_solid_circle(s, px, py, w / 2, c);
+    dgx_draw_thick_line(s, bx - dy * e, by + dx * e, px, py, w, c);
+    dgx_draw_thick_line(s, px, py, bx + dy * e, by - dx * e, w, c);
+    if (w > 2) dgx_fill_circle(s, px, py, w / 2, c);
 }
 
 /* a cross's arm held the way dx, dy: from its end to the square of the middle (in each way), its end round by ri, its
@@ -298,7 +298,7 @@ static void shape(dgx_di_pad_t *pad, int k, const uint8_t *sh, int cx, int cy)
     const int     r = px_r(pad, i16(sh + 12)), first = u16(sh + 14), n = u16(sh + 16);
     switch (sh[0]) {
     case CIRCLE:
-        dgx_solid_circle(l, x, y, r, c);
+        dgx_fill_circle(l, x, y, r, c);
         break;
     case RING: {
         int w = px_r(pad, i16(sh + 8));
@@ -318,7 +318,7 @@ static void shape(dgx_di_pad_t *pad, int k, const uint8_t *sh, int cx, int cy)
         const int      x0 = cx + px_x(pad, i16(p0)), y0 = cy + px_y(pad, i16(p0 + 2));
         for (int i = 1; i + 1 < n; ++i) {
             const uint8_t *p1 = point_bytes(pad, first + i), *p2 = point_bytes(pad, first + i + 1);
-            dgx_draw_triangle_solid(l, x0, y0, cx + px_x(pad, i16(p1)), cy + px_y(pad, i16(p1 + 2)), cx + px_x(pad, i16(p2)), cy + px_y(pad, i16(p2 + 2)), c);
+            dgx_fill_triangle(l, x0, y0, cx + px_x(pad, i16(p1)), cy + px_y(pad, i16(p1 + 2)), cx + px_x(pad, i16(p2)), cy + px_y(pad, i16(p2 + 2)), c);
         }
         break;
     }
@@ -328,8 +328,8 @@ static void shape(dgx_di_pad_t *pad, int k, const uint8_t *sh, int cx, int cy)
         for (int i = 0; i + 1 < n; ++i) {
             const uint8_t *p1 = point_bytes(pad, first + i), *p2 = point_bytes(pad, first + i + 1);
             const int      x1 = cx + px_x(pad, i16(p1)), y1 = cy + px_y(pad, i16(p1 + 2)), x2 = cx + px_x(pad, i16(p2)), y2 = cy + px_y(pad, i16(p2 + 2));
-            dgx_draw_line_thick(l, x1, y1, x2, y2, w, c);
-            if (w > 2 && i + 2 < n) dgx_solid_circle(l, x2, y2, w / 2, c);
+            dgx_draw_thick_line(l, x1, y1, x2, y2, w, c);
+            if (w > 2 && i + 2 < n) dgx_fill_circle(l, x2, y2, w / 2, c);
         }
         break;
     }
@@ -408,11 +408,11 @@ static void paint_item(dgx_di_pad_t *pad, int k)
         const int plain = paint(pad, color_of(pad, k)), held = paint(pad, lighter(color_of(pad, k)));
         switch (it->kind) {
         case DGX_DI_PAD_BUTTON: {
-            dgx_solid_circle(l, x, y, r, s ? held : plain);
+            dgx_fill_circle(l, x, y, r, s ? held : plain);
             dgx_draw_circle(l, x, y, r, rim), dgx_draw_circle(l, x, y, r - 1, rim);
             const int q = r / 3, pen = r / 12 > 3 ? r / 12 : 3;
-            if (it->out == DGX_DI_PAD_START) dgx_draw_triangle_solid(l, x - q, y - q, x - q, y + q, x + q, y, sign);
-            if (it->out == DGX_DI_PAD_BACK) dgx_draw_triangle_solid(l, x + q, y - q, x + q, y + q, x - q, y, sign);
+            if (it->out == DGX_DI_PAD_START) dgx_fill_triangle(l, x - q, y - q, x - q, y + q, x + q, y, sign);
+            if (it->out == DGX_DI_PAD_BACK) dgx_fill_triangle(l, x + q, y - q, x + q, y + q, x - q, y, sign);
             if (it->out == DGX_DI_PAD_HOME) dgx_fill_rectangle(l, x - q, y - q, 2 * q + 1, 2 * q + 1, sign);
             /* a button of a way: its chevron, as a cross's */
             for (int i = 0; i < 4; ++i)
@@ -428,7 +428,7 @@ static void paint_item(dgx_di_pad_t *pad, int k)
              */
             const int a = arm(r), len = r * 92 / 100, t = r / 45 > 2 ? r / 45 : 2, pen = r / 22 > 3 ? r / 22 : 3;
             const int round = a * 45 / 100, ri = round > t ? round - t : 0, in = a - t, end = len - t, middle = r * 3 / 20;
-            dgx_solid_circle(l, x, y, r, paint(pad, darker(color_of(pad, k))));
+            dgx_fill_circle(l, x, y, r, paint(pad, darker(color_of(pad, k))));
             if (!(it->ways & DGX_DI_PAD_FOUR)) {
                 const int A = r * 60 / 100, L = r * 13 / 100, soft = paint(pad, softer(color_of(pad, k)));
                 for (int c = 0; c < 4; ++c) {
@@ -454,9 +454,9 @@ static void paint_item(dgx_di_pad_t *pad, int k)
             /* its well, its knob where the finger has it, half the way (it stays inside the well) */
             int dx, dy;
             knob_of(s, &dx, &dy);
-            dgx_solid_circle(l, x, y, r, plain);
+            dgx_fill_circle(l, x, y, r, plain);
             dgx_draw_circle(l, x, y, r, rim);
-            dgx_solid_circle(l, x + dx, y + dy, r / 2, s ? held : plain);
+            dgx_fill_circle(l, x + dx, y + dy, r / 2, s ? held : plain);
             dgx_draw_circle(l, x + dx, y + dy, r / 2, rim);
             break;
         }
@@ -476,7 +476,7 @@ static bool meet(const int16_t *a, const int16_t *b)
 static void draw(dgx_di_pad_t *pad, int k)
 {
     dgx_di_pad_place_t *pl = &pad->places[k];
-    dgx_screen_progress_up(pad->layer);
+    dgx_screen_batch_begin(pad->layer);
     pl->drawn = pl->state;
     if (pl->pictured) {
         dgx_fill_rectangle(pad->layer, pl->box[0], pl->box[1], pl->box[2] - pl->box[0] + 1, pl->box[3] - pl->box[1] + 1, EMPTY);
@@ -484,7 +484,7 @@ static void draw(dgx_di_pad_t *pad, int k)
             if (j == k || meet(pad->places[j].box, pl->box)) paint_item(pad, j);
     } else
         paint_item(pad, k);
-    dgx_screen_progress_down(pad->layer);
+    dgx_screen_batch_end(pad->layer);
 }
 
 /* the mask: each item's circle, the first item where two meet */

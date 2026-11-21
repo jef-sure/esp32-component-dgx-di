@@ -40,22 +40,22 @@ static uint32_t rgb(const dgx_screen_t *s, uint8_t r, uint8_t g, uint8_t b)
 /* a cross with a square in its middle, drawn as one batch */
 static void target(dgx_screen_t *s, int x, int y, uint32_t ink, uint32_t heart)
 {
-    dgx_screen_progress_up(s);
+    dgx_screen_batch_begin(s);
     dgx_fill_rectangle(s, x - ARM, y - 2, 2 * ARM + 1, 5, ink);
     dgx_fill_rectangle(s, x - 2, y - ARM, 5, 2 * ARM + 1, ink);
     dgx_fill_rectangle(s, x - 6, y - 6, 13, 13, heart);
-    dgx_screen_progress_down(s);
+    dgx_screen_batch_end(s);
 }
 
 /* where the press is taken: a thick ring round it */
 static void ring(dgx_screen_t *s, int x, int y, uint32_t ink)
 {
-    dgx_screen_progress_up(s);
+    dgx_screen_batch_begin(s);
     dgx_fill_rectangle(s, x - 9, y - 9, 19, 5, ink);
     dgx_fill_rectangle(s, x - 9, y + 5, 19, 5, ink);
     dgx_fill_rectangle(s, x - 9, y - 4, 5, 9, ink);
     dgx_fill_rectangle(s, x + 5, y - 4, 5, 9, ink);
-    dgx_screen_progress_down(s);
+    dgx_screen_batch_end(s);
 }
 
 /* the device now: the first finger it sees, if any */

@@ -1,15 +1,16 @@
 // The fonts of the labels as the editor shows them: the browser's own (the default), a font of the computer (Chrome and
 // Edge list them by queryLocalFonts, once allowed), a font file (TTF, OTF, a collection), or a font of DGX (the C that
 // DGX's font2c writes, or the JSON of DGX-GE's dgx_ge_font.py), drawn pixel for pixel as DGX draws it: font.c of DGX,
-// dgx_font_find_glyph, dgx_font_string_bounds and dgx_font_char_to_screen, step for step. Of a font file the tables
-// name and cmap are read: the names its file is found by again for the build (fontconfig), and the letters it has.
+// dgx_font_glyph, dgx_font_bounds and dgx_font_draw, step for step. Of a font file the tables name and cmap are read:
+// the names its file is found by again for the build (fontconfig), and the letters it has.
 const KeyboardFonts = (() => {
-    // --- a font of DGX: {name, size (its yAdvance), glyphs: code point → {w, h, xAdvance, xOffset, yOffset, bits},
+    // --- a font of DGX: {name, size (its y_advance), glyphs: code point → {w, h, xAdvance, xOffset, yOffset, bits},
     // missingAdvance (a code point it has no glyph of advances by the first glyph of the font)}
 
     const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
-    // the C of font2c: its bitmaps, glyphs, ranges and the fields of the font its function gives
+    // the C of font2c: its bitmaps, glyphs, ranges and the fields of the font, a constant (DGX 0.12) or what a function
+    // gives (before)
     function fromC(text) {
         const bitmaps = /bitmaps\[\]\s*=\s*\{([\s\S]*?)\};/.exec(text);
         if (!bitmaps) throw new Error('no bitmaps[]: not a font of font2c');
@@ -22,9 +23,9 @@ const KeyboardFonts = (() => {
         if (!ranges) throw new Error('no glyph_ranges[]: not a font of font2c');
         const spans = [...stripComments(ranges[1]).matchAll(/\{\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*glyphs\s*\+\s*(\d+)\s*\}/g)]
             .map(m => [Number(m[1]), Number(m[2]), Number(m[3])]);
-        const head = /dgx_font_t\s*\*\s*(\w+)\s*\(/.exec(text);
-        if (!head) throw new Error('no function giving the font');
-        const tail = text.slice(head.index), field = n => (new RegExp(`\\.${n}\\s*=\\s*([-\\w.]+)`).exec(tail) || [])[1];
+        const head = /const\s+dgx_font_t\s+(\w+)\s*=\s*\{/.exec(text) || /dgx_font_t\s*\*\s*(\w+)\s*\(/.exec(text);
+        if (!head) throw new Error('no font: neither a constant nor a function giving it');
+        const tail = text.slice(head.index), field = (...names) => names.map(n => (new RegExp(`\\.${n}\\s*=\\s*([-\\w.]+)`).exec(tail) || [])[1]).find(v => v !== undefined);
         const type = field('f_type') || 'DGX_FONT_BITMAP_LINES';
         if (type !== 'DGX_FONT_BITMAP_LINES' && type !== 'DGX_FONT_BITMAP_STREAM') throw new Error(`${head[1]}: ${type}, not of bitmaps: the keyboard draws no label of it`);
         const stream = type === 'DGX_FONT_BITMAP_STREAM', map = new Map();
@@ -41,7 +42,7 @@ const KeyboardFonts = (() => {
                 map.set(first + i, { w, h, xAdvance, xOffset, yOffset, bits });
             }
         const firstGlyph = spans.length ? list[spans[0][2]] : null;
-        return { name: head[1], size: Number(field('yAdvance')) || 0, glyphs: map, missingAdvance: firstGlyph ? firstGlyph[3] : 0 };
+        return { name: head[1], size: Number(field('y_advance', 'yAdvance')) || 0, glyphs: map, missingAdvance: firstGlyph ? firstGlyph[3] : 0 };
     }
 
     // the JSON of dgx_ge_font.py: its glyphs as rows of '#' and '.'
@@ -57,7 +58,7 @@ const KeyboardFonts = (() => {
         return { name: json.name || 'font', size: json.yAdvance || 0, glyphs: map, missingAdvance: json.first_advance || 0 };
     }
 
-    // dgx_font_string_bounds(): the width (the advances), the top of its ink from the baseline and the height of it
+    // dgx_font_bounds(): the width (the advances), the top of its ink from the baseline and the height of it
     function bounds(font, text) {
         let width = 0, top = 0, bottom = 0, first = true;
         for (const ch of text) {
@@ -71,7 +72,7 @@ const KeyboardFonts = (() => {
         return { width, top, height: bottom - top };
     }
 
-    // dgx_font_string_utf8_screen(): each glyph from x and its baseline y by its offsets, a run of pixels a rectangle
+    // dgx_font_draw(): each glyph from x and its baseline y by its offsets, a run of pixels a rectangle
     function draw(ctx, font, x, y, text) {
         for (const ch of text) {
             const g = font.glyphs.get(ch.codePointAt(0));

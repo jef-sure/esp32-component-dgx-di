@@ -56,7 +56,7 @@ int main(void)
     dgx_screen_t *cyd = dgx_host_screen_init(240, 320, 16, &(dgx_host_screen_options_t){.turn = 270});
     CHECK(jc && cyd);
     if (!jc || !cyd) CHECK_DONE();
-    dgx_panel_orientation(cyd, DgxScreenRightLeft, DgxScreenTopBottom, true);
+    dgx_screen_orientation(cyd, DgxScreenRightLeft, DgxScreenTopBottom, true);
     vTaskDelay(1); /* the windows placed: their size */
     uint32_t ids[4];
     CHECK(windows(ids, 4) == 2);
@@ -93,7 +93,7 @@ int main(void)
     finger(&jp, &x, &y);
     CHECK(x == 470 && y == 260);
     /* the screen turned upside down by DGX: the finger turns with it, the window shows the glass as it is */
-    dgx_panel_orientation(jc, DgxScreenRightLeft, DgxScreenBottomTop, false);
+    dgx_screen_orientation(jc, DgxScreenRightLeft, DgxScreenBottomTop, false);
     finger(&jp, &x, &y);
     CHECK(x == 479 - 470 && y == 271 - 260);
     mouse(ids[0], SDL_MOUSEBUTTONUP, 470, 260, zoom);
@@ -120,8 +120,8 @@ int main(void)
     dgx_bus_protocols_t *jc_bus = ((dgx_screen_with_bus_t *)jc)->bus, *cyd_bus = ((dgx_screen_with_bus_t *)cyd)->bus;
     dgx_screen_destroy(&jc);
     dgx_screen_destroy(&cyd);
-    jc_bus->dispose(jc_bus);
-    cyd_bus->dispose(cyd_bus);
+    dgx_bus_dispose(&jc_bus);
+    dgx_bus_dispose(&cyd_bus);
     CHECK(windows(ids, 4) == 0);
     CHECK_DONE();
 }

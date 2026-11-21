@@ -58,26 +58,26 @@ extern const size_t  dgx_di_keyboard_digits_size, dgx_di_keyboard_latin_size;
 enum { DGX_DI_KEYBOARD_BACK_TOP, DGX_DI_KEYBOARD_BACK_BOTTOM, DGX_DI_KEYBOARD_KEY, DGX_DI_KEYBOARD_SPECIAL, DGX_DI_KEYBOARD_PRESSED, DGX_DI_KEYBOARD_LABEL, DGX_DI_KEYBOARD_COLORS };
 
 typedef struct {
-    const uint8_t *layout; /* the blob, kept */
-    dgx_screen_t  *display;
-    dgx_font_t    *font;
-    bool           open;
-    bool           shift; /* the next character as with shift */
-    uint8_t        page, pages;
-    uint8_t        rows_of[DGX_DI_KEYBOARD_PAGES];                     /* the rows of each page */
-    uint8_t        row[DGX_DI_KEYBOARD_PAGES][DGX_DI_KEYBOARD_ROWS];   /* so many keys in each */
-    uint16_t       first[DGX_DI_KEYBOARD_PAGES];                       /* its first key among all */
-    uint16_t       color[DGX_DI_KEYBOARD_COLORS];
-    int16_t        x, y, w, h;                                         /* its band of the display */
-    int16_t        unit, gap_x, gap_y, key_h, margin_x, margin_y, radius; /* in pixels */
-    uint8_t        rows;                                               /* of the band: the most of all pages */
-    uint8_t        count;                                              /* the keys of the page */
-    dgx_di_rect_t  keys[DGX_DI_KEYBOARD_KEYS];                         /* where, in pixels of the display */
-    uint8_t        drawn[DGX_DI_KEYBOARD_KEYS];                        /* as each was last drawn: 1 pressed */
-    dgx_di_rects_t rects;
-    uint32_t       repeat_ms; /* the next erase of the erase key held; 0: none */
-    uint32_t       queue[DGX_DI_KEYBOARD_QUEUE];
-    uint8_t        head, queued;
+    const uint8_t    *layout; /* the blob, kept */
+    dgx_screen_t     *display;
+    const dgx_font_t *font;
+    bool              open;
+    bool              shift; /* the next character as with shift */
+    uint8_t           page, pages;
+    uint8_t           rows_of[DGX_DI_KEYBOARD_PAGES];                     /* the rows of each page */
+    uint8_t           row[DGX_DI_KEYBOARD_PAGES][DGX_DI_KEYBOARD_ROWS];   /* so many keys in each */
+    uint16_t          first[DGX_DI_KEYBOARD_PAGES];                       /* its first key among all */
+    uint16_t          color[DGX_DI_KEYBOARD_COLORS];
+    int16_t           x, y, w, h;                                         /* its band of the display */
+    int16_t           unit, gap_x, gap_y, key_h, margin_x, margin_y, radius; /* in pixels */
+    uint8_t           rows;                                               /* of the band: the most of all pages */
+    uint8_t           count;                                              /* the keys of the page */
+    dgx_di_rect_t     keys[DGX_DI_KEYBOARD_KEYS];                         /* where, in pixels of the display */
+    uint8_t           drawn[DGX_DI_KEYBOARD_KEYS];                        /* as each was last drawn: 1 pressed */
+    dgx_di_rects_t    rects;
+    uint32_t          repeat_ms; /* the next erase of the erase key held; 0: none */
+    uint32_t          queue[DGX_DI_KEYBOARD_QUEUE];
+    uint8_t           head, queued;
 } dgx_di_keyboard_t;
 
 /*
@@ -87,7 +87,7 @@ typedef struct {
  * limits, or one that does not fit the display, or the display not 16-bit.
  */
 bool dgx_di_keyboard_open(dgx_di_keyboard_t *kb, dgx_screen_t *display, int width_mm, int height_mm, const uint8_t *layout, size_t size,
-                          dgx_font_t *font, const dgx_di_rect_t *field);
+                          const dgx_font_t *font, const dgx_di_rect_t *field);
 
 /* Closed: nothing more drawn or taken; its band the program's again, to draw over. */
 void dgx_di_keyboard_close(dgx_di_keyboard_t *kb);

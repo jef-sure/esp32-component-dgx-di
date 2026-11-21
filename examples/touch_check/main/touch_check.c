@@ -29,7 +29,7 @@
 #include "dgx_font.h"
 #include "dgx_fonts.h"
 #include "dgx_overlay.h"
-#include "drivers/vscreen.h"
+#include "dgx_vscreen.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -83,15 +83,14 @@ static void text_on(dgx_screen_t *s, int x, int y, uint32_t color, const char *f
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    dgx_font_string_utf8_screen(s, x, y, buf, color, DgxOutputNormal, 1, dgx_font_check(), NULL, NULL);
+    dgx_font_draw(&(dgx_font_context_t){.scr = s, .font = &dgx_font_check, .color = color}, x, y, buf);
 }
 
 #define text(...) text_on(scr, __VA_ARGS__)
 
 static int width_of(const char *str)
 {
-    int16_t top, height;
-    return dgx_font_string_bounds(str, dgx_font_check(), &top, &height);
+    return dgx_font_bounds(&(dgx_font_context_t){.font = &dgx_font_check}, str, NULL, NULL);
 }
 
 /*
@@ -115,7 +114,7 @@ static int para_on(dgx_screen_t *s, int x, int y, int w, uint32_t color, const c
             if (!p[end]) break;
         }
         memcpy(line, p, fit), line[fit] = 0;
-        dgx_font_string_utf8_screen(s, x, y, line, color, DgxOutputNormal, 1, dgx_font_check(), NULL, NULL);
+        dgx_font_draw(&(dgx_font_context_t){.scr = s, .font = &dgx_font_check, .color = color}, x, y, line);
         for (p += fit; *p == ' '; ++p) {}
     }
     return y;
@@ -220,10 +219,10 @@ static void calibrate(void)
 static void arrow(int x0, int y0, int x1, int y1, uint32_t color)
 {
     const float dx = (float)(x1 - x0), dy = (float)(y1 - y0), l = sqrtf(dx * dx + dy * dy), ux = dx / l, uy = dy / l;
-    dgx_draw_line_thick(scr, x0, y0, x1, y1, 5, color);
-    dgx_draw_line_thick(scr, x1, y1, (int)(x1 - 18 * ux + 12 * uy), (int)(y1 - 18 * uy - 12 * ux), 5, color);
-    dgx_draw_line_thick(scr, x1, y1, (int)(x1 - 18 * ux - 12 * uy), (int)(y1 - 18 * uy + 12 * ux), 5, color);
-    dgx_solid_circle(scr, x0, y0, 9, color); /* where the finger goes down */
+    dgx_draw_thick_line(scr, x0, y0, x1, y1, 5, color);
+    dgx_draw_thick_line(scr, x1, y1, (int)(x1 - 18 * ux + 12 * uy), (int)(y1 - 18 * uy - 12 * ux), 5, color);
+    dgx_draw_thick_line(scr, x1, y1, (int)(x1 - 18 * ux - 12 * uy), (int)(y1 - 18 * uy + 12 * ux), 5, color);
+    dgx_fill_circle(scr, x0, y0, 9, color); /* where the finger goes down */
 }
 
 static void ring(int x, int y, int r, uint32_t color)
@@ -559,7 +558,7 @@ static void pad_check(void)
             if (ball_x < 20 || ball_x > W - 20) vx = -vx;
             if (ball_y < 20 || ball_y > H - 20) vy = -vy;
             for (int y = 0; y < H; y += 34) dgx_fill_rectangle(pic, 0, y, W, 17, rgb(20, 40, 70)), dgx_fill_rectangle(pic, 0, y + 17, W, 17, rgb(30, 55, 90));
-            dgx_solid_circle(pic, ball_x, ball_y, 18, rgb(240, 120, 40));
+            dgx_fill_circle(pic, ball_x, ball_y, 18, rgb(240, 120, 40));
             /* the task, what is held, the skip */
             char held[64];
             held_names(pad.buttons, held, sizeof held);

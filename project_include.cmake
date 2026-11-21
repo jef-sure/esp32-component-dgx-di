@@ -5,7 +5,7 @@
 # The font of a keyboard layout's labels, asked of DGX's font needs (dgx_font_need, DGX 0.7.2 and later): the face and
 # the size the keyboard editor saved in the layout's "font" (a face by its PostScript name and millimetres, or a font of
 # DGX by its name), with the letters the labels show; FILE: a font of the program's own instead, its letters checked.
-# The program gives the keyboard dgx_font_<need>() of dgx_fonts.h. Paths are from the CMakeLists it is written in; an
+# The program gives the keyboard &dgx_font_<need> of dgx_fonts.h. Paths are from the CMakeLists it is written in; an
 # edited layout configures the project again.
 
 # the letters a layout's labels show, as the keyboard draws them (the editor's): a key's own label, else its character

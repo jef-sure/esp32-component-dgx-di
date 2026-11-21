@@ -9,16 +9,15 @@
 #include "dgx_di_keyboard.h"
 #include "dgx_draw.h"
 #include "dgx_font.h"
-#include "drivers/vscreen.h"
-
-dgx_font_t *LiberationSansRegular12(void);
-dgx_font_t *TerminusTTFMedium12(void);
-dgx_font_t *DejaVuSansBook32(void);
+#include "dgx_vscreen.h"
+#include "fonts/DejaVuSansBook32.h"
+#include "fonts/LiberationSansRegular12.h"
+#include "fonts/TerminusTTFMedium12.h"
 
 static const struct {
-    const char *file;
-    dgx_font_t *(*font)(void);
-} fonts[] = {{"LiberationSansRegular12.c", LiberationSansRegular12}, {"TerminusTTFMedium12.c", TerminusTTFMedium12}, {"DejaVuSansBook32.c", DejaVuSansBook32}};
+    const char       *file;
+    const dgx_font_t *font;
+} fonts[] = {{"LiberationSansRegular12.c", &LiberationSansRegular12}, {"TerminusTTFMedium12.c", &TerminusTTFMedium12}, {"DejaVuSansBook32.c", &DejaVuSansBook32}};
 
 /* letters of a font, letters past it (a glyph missing advances by its first: a letter after one), several scripts */
 static const char *const strings[] = {"H",   "Ag", "1/2", "\xc3\xa4\xc3\x9f\xe2\x82\xac", "\xd0\x9f\xd1\x80\xd0\xb8\xd0\xb2\xd0\xb5\xd1\x82", "q Q",
@@ -47,13 +46,13 @@ int main(void)
     dgx_screen_t *s = dgx_vscreen_init(1024, 600, 16, DgxScreenRGB);
     printf("{\"fonts\": [\n");
     for (size_t f = 0; f < sizeof fonts / sizeof *fonts; ++f) {
-        dgx_font_t *font = fonts[f].font();
+        const dgx_font_context_t text = {.scr = s, .font = fonts[f].font, .color = 0xFFFF};
         printf("%s  {\"file\": \"%s\", \"strings\": [", f ? ",\n" : "", fonts[f].file);
         for (size_t i = 0; i < sizeof strings / sizeof *strings; ++i) {
-            int16_t   top = 0, height = 0;
-            const int width = dgx_font_string_bounds(strings[i], font, &top, &height);
+            int       top = 0, height = 0;
+            const int width = dgx_font_bounds(&text, strings[i], &top, &height);
             dgx_fill_rectangle(s, 0, 0, 1024, 200, 0);
-            dgx_font_string_utf8_screen(s, 10, 100, strings[i], 0xFFFF, DgxOutputNormal, 1, font, NULL, NULL);
+            dgx_font_draw(&text, 10, 100, strings[i]);
             printf("%s\n    {\"text\": ", i ? "," : "");
             json_string(strings[i]);
             printf(", \"width\": %d, \"top\": %d, \"height\": %d, \"from\": [10, 100], \"pixels\": ", width, top, height);
@@ -70,7 +69,7 @@ int main(void)
     for (int f = 0; f < 2; ++f) {
         dgx_di_keyboard_t kb;
         dgx_fill_rectangle(s, 0, 0, 1024, 600, 0);
-        const bool open = dgx_di_keyboard_open(&kb, s, 154, 86, dgx_di_keyboard_latin, dgx_di_keyboard_latin_size, f ? LiberationSansRegular12() : DejaVuSansBook32(), NULL);
+        const bool open = dgx_di_keyboard_open(&kb, s, 154, 86, dgx_di_keyboard_latin, dgx_di_keyboard_latin_size, f ? &LiberationSansRegular12 : &DejaVuSansBook32, NULL);
         printf("%s\n  {\"layout\": \"latin\", \"font\": \"%s\", \"display\": {\"width\": 1024, \"height\": 600, \"widthMm\": 154, \"heightMm\": 86}, \"open\": %s, \"keys\": [",
                f ? "," : "", f ? "LiberationSansRegular12.c" : "DejaVuSansBook32.c", open ? "true" : "false");
         for (int k = 0; open && k < kb.count; ++k) {

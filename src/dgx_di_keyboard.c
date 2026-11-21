@@ -186,8 +186,8 @@ static void rounded(dgx_screen_t *s, int x, int y, int w, int h, int r, uint16_t
     dgx_fill_rectangle(s, x + r, y, w - 2 * r, h, c);
     dgx_fill_rectangle(s, x, y + r, r, h - 2 * r, c);
     dgx_fill_rectangle(s, x + w - r, y + r, r, h - 2 * r, c);
-    dgx_solid_circle(s, x + r, y + r, r, c), dgx_solid_circle(s, x + w - 1 - r, y + r, r, c);
-    dgx_solid_circle(s, x + r, y + h - 1 - r, r, c), dgx_solid_circle(s, x + w - 1 - r, y + h - 1 - r, r, c);
+    dgx_fill_circle(s, x + r, y + r, r, c), dgx_fill_circle(s, x + w - 1 - r, y + r, r, c);
+    dgx_fill_circle(s, x + r, y + h - 1 - r, r, c), dgx_fill_circle(s, x + w - 1 - r, y + h - 1 - r, r, c);
 }
 
 static void utf8(uint32_t c, char out[5])
@@ -208,20 +208,20 @@ static void sign(dgx_screen_t *s, uint32_t code, int cx, int cy, int size, uint1
     const int a = size / 4 > 2 ? size / 4 : 2, t = size / 16 > 2 ? size / 16 : 2;
     switch (code) {
     case DGX_DI_KEY_ERASE: /* an arrow to the left */
-        dgx_draw_triangle_solid(s, cx - a, cy, cx - a / 4, cy - a * 3 / 4, cx - a / 4, cy + a * 3 / 4, c);
+        dgx_fill_triangle(s, cx - a, cy, cx - a / 4, cy - a * 3 / 4, cx - a / 4, cy + a * 3 / 4, c);
         dgx_fill_rectangle(s, cx - a / 4, cy - t / 2, a + a / 4, t, c);
         break;
     case DGX_DI_KEY_DONE: /* a bent arrow: down, then to the left */
         dgx_fill_rectangle(s, cx + a - t, cy - a, t, a + t / 2, c);
         dgx_fill_rectangle(s, cx - a / 2, cy - t / 2, a + a / 2, t, c);
-        dgx_draw_triangle_solid(s, cx - a, cy, cx - a / 2, cy - a / 2, cx - a / 2, cy + a / 2, c);
+        dgx_fill_triangle(s, cx - a, cy, cx - a / 2, cy - a / 2, cx - a / 2, cy + a / 2, c);
         break;
     case DGX_DI_KEY_CANCEL: /* a cross */
-        dgx_draw_line_thick(s, cx - a * 3 / 4, cy - a * 3 / 4, cx + a * 3 / 4, cy + a * 3 / 4, t, c);
-        dgx_draw_line_thick(s, cx - a * 3 / 4, cy + a * 3 / 4, cx + a * 3 / 4, cy - a * 3 / 4, t, c);
+        dgx_draw_thick_line(s, cx - a * 3 / 4, cy - a * 3 / 4, cx + a * 3 / 4, cy + a * 3 / 4, t, c);
+        dgx_draw_thick_line(s, cx - a * 3 / 4, cy + a * 3 / 4, cx + a * 3 / 4, cy - a * 3 / 4, t, c);
         break;
     case DGX_DI_KEY_SHIFT: /* an arrow up */
-        dgx_draw_triangle_solid(s, cx, cy - a, cx - a, cy, cx + a, cy, c);
+        dgx_fill_triangle(s, cx, cy - a, cx - a, cy, cx + a, cy, c);
         dgx_fill_rectangle(s, cx - a / 2, cy, a + 1, a * 3 / 4, c);
         break;
     }
@@ -258,11 +258,11 @@ static void draw_key(const dgx_di_keyboard_t *kb, const canvas_t *c, int k, bool
     const layout_key_t   key = key_of(kb, kb->page, k);
     char                 text[5];
     const char          *label = key.label;
-    int16_t              top = 0, height = 0;
-    int                  width = 0;
+    int                  top = 0, height = 0, width = 0;
     if (!label && !special(key.code) && key.code != ' ') utf8(kb->shift && key.upper ? key.upper : key.code, text), label = text;
-    const bool lettered = label && kb->font;
-    if (lettered) width = dgx_font_string_bounds(label, kb->font, &top, &height);
+    const bool               lettered = label && kb->font;
+    const dgx_font_context_t letters  = {.scr = c->s, .font = kb->font, .color = kb->color[DGX_DI_KEYBOARD_LABEL]};
+    if (lettered) width = dgx_font_bounds(&letters, label, &top, &height);
     const int lx = r->x + r->w / 2 - width / 2, ly = r->y + baseline; /* where the label starts, its baseline */
     const bool key_in = meets(c, r->x, r->y, r->x + r->w - 1, r->y + r->h - 1);
     const bool label_in = lettered && meets(c, lx - height, ly + top - height, lx + width + height, ly + top + 2 * height);
@@ -272,9 +272,7 @@ static void draw_key(const dgx_di_keyboard_t *kb, const canvas_t *c, int k, bool
     const uint16_t back  = kb->color[pressed ? DGX_DI_KEYBOARD_PRESSED : plain ? DGX_DI_KEYBOARD_KEY : DGX_DI_KEYBOARD_SPECIAL];
     rounded(c->s, r->x - c->ox, r->y - c->oy, r->w, r->h, kb->radius, back);
     if (lettered) {
-        if (label_in)
-            dgx_font_string_utf8_screen(c->s, (int16_t)(lx - c->ox), (int16_t)(ly - c->oy), label, kb->color[DGX_DI_KEYBOARD_LABEL], DgxOutputNormal, 1, kb->font,
-                                        NULL, NULL);
+        if (label_in) dgx_font_draw(&letters, lx - c->ox, ly - c->oy, label);
     } else if (!key.label)
         sign(c->s, key.code, r->x + r->w / 2 - c->ox, r->y + r->h / 2 - c->oy, r->h, kb->color[DGX_DI_KEYBOARD_LABEL]);
 }
@@ -282,8 +280,9 @@ static void draw_key(const dgx_di_keyboard_t *kb, const canvas_t *c, int k, bool
 /* the baseline of the labels from the top of a key: a capital in its middle */
 static int baseline(const dgx_di_keyboard_t *kb)
 {
-    int16_t top = 0, height = 0;
-    if (kb->font) dgx_font_string_bounds("H", kb->font, &top, &height);
+    const dgx_font_context_t letters = {.font = kb->font};
+    int                      top = 0, height = 0;
+    if (kb->font) dgx_font_bounds(&letters, "H", &top, &height);
     return kb->key_h / 2 - top - height / 2;
 }
 
@@ -292,7 +291,7 @@ static void paint(const dgx_di_keyboard_t *kb, const canvas_t *c)
 {
     if (!meets(c, kb->x, kb->y, kb->x + kb->w - 1, kb->y + kb->h - 1)) return;
     const uint16_t top = kb->color[DGX_DI_KEYBOARD_BACK_TOP], bottom = kb->color[DGX_DI_KEYBOARD_BACK_BOTTOM];
-    dgx_screen_progress_up(c->s);
+    dgx_screen_batch_begin(c->s);
     if (top == bottom) dgx_fill_rectangle(c->s, kb->x - c->ox, kb->y - c->oy, kb->w, kb->h, top);
     else {
         const int first = c->top > kb->y ? c->top - kb->y : 0, end = c->bottom - kb->y + 1 < kb->h ? c->bottom - kb->y + 1 : kb->h;
@@ -300,7 +299,7 @@ static void paint(const dgx_di_keyboard_t *kb, const canvas_t *c)
     }
     const int b = baseline(kb);
     for (int k = 0; k < kb->count; ++k) draw_key(kb, c, k, kb->drawn[k], b);
-    dgx_screen_progress_down(c->s);
+    dgx_screen_batch_end(c->s);
 }
 
 void dgx_di_keyboard_draw(dgx_di_keyboard_t *kb)
@@ -320,7 +319,7 @@ void dgx_di_keyboard_draw_to(const dgx_di_keyboard_t *kb, dgx_screen_t *scr, int
 }
 
 bool dgx_di_keyboard_open(dgx_di_keyboard_t *kb, dgx_screen_t *display, int width_mm, int height_mm, const uint8_t *layout, size_t size,
-                          dgx_font_t *font, const dgx_di_rect_t *field)
+                          const dgx_font_t *font, const dgx_di_rect_t *field)
 {
     memset(kb, 0, sizeof *kb);
     if (!display || display->color_bits != 16 || width_mm <= 0 || height_mm <= 0 || !parse(kb, layout, size)) return false;
@@ -385,13 +384,13 @@ int dgx_di_keyboard_take(dgx_di_keyboard_t *kb, dgx_di_pointer_t *p, uint32_t no
             /* the keys that changed, in one batch */
             const int      b = baseline(kb);
             const canvas_t c = canvas_of(kb->display, 0, 0);
-            dgx_screen_progress_up(kb->display);
+            dgx_screen_batch_begin(kb->display);
             for (int k = 0; k < kb->count; ++k) {
                 const uint8_t f       = kb->keys[k].flags;
                 const bool    pressed = (f & DGX_DI_RECT_HELD) && (f & DGX_DI_RECT_INSIDE);
                 if (pressed != (bool)kb->drawn[k]) draw_key(kb, &c, k, pressed, b), kb->drawn[k] = pressed;
             }
-            dgx_screen_progress_down(kb->display);
+            dgx_screen_batch_end(kb->display);
         }
     }
     int n = 0;

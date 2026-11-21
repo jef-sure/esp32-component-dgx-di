@@ -73,6 +73,11 @@ let glyphs = 0;
 if (process.argv[4]) {
     const F = require('./Fonts.js'), fonts = JSON.parse(fs.readFileSync(process.argv[4], 'utf8')), dir = process.argv[5];
     const fontOf = file => F.fromC(fs.readFileSync(path.join(dir, file), 'utf8'));
+    // the same font as font2c wrote it before DGX 0.12: given by a function, its types and its measures of then
+    const before = text => text.replace(/\bdgx_glyph_t\b/g, 'glyph_t').replace(/\bdgx_glyph_array_t\b/g, 'glyph_array_t')
+        .replace(/const\s+dgx_font_t\s+(\w+)\s*=\s*\{([\s\S]*?)\};/, (all, name, fields) =>
+            `dgx_font_t* ${name}() {\n\tstatic dgx_font_t rval = {${fields.replace('.y_advance', '.yAdvance')}};\n\treturn &rval;\n}`);
+    const glyphsOf = font => JSON.stringify([...font.glyphs].map(([cp, g]) => [cp, g.w, g.h, g.xAdvance, g.xOffset, g.yOffset, [...g.bits].join('')]));
     // what draw() fills, pixel by pixel, row by row as the C lists them; of a rectangle only, if one is given
     const drawn = (font, x, y, text, rect) => {
         const out = [];
@@ -81,7 +86,12 @@ if (process.argv[4]) {
         return JSON.stringify(out.filter(inside).sort((a, b) => a[1] - b[1] || a[0] - b[0]));
     };
     for (const f of fonts.fonts) {
-        const font = fontOf(f.file);
+        const font = fontOf(f.file), text = fs.readFileSync(path.join(dir, f.file), 'utf8'), old = before(text);
+        if (old === text || !/static dgx_font_t rval/.test(old)) fail(`${f.file}: not a font as a constant`);
+        else {
+            const was = F.fromC(old);
+            if (was.name !== font.name || was.size !== font.size || !font.size || glyphsOf(was) !== glyphsOf(font)) fail(`${f.file} as font2c wrote it before DGX 0.12: not the same font`);
+        }
         for (const t of f.strings) {
             const b = F.bounds(font, t.text);
             if (b.width !== t.width || b.top !== t.top || b.height !== t.height) fail(`${f.file} "${t.text}": bounds ${JSON.stringify(b)}, DGX's ${t.width} ${t.top} ${t.height}`);

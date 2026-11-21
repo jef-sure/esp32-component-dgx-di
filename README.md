@@ -28,7 +28,7 @@ What it gives:
 - a driver of the Silead GSL3680, and any panel of ESP-IDF's `esp_lcd_touch`
   (GT911, FT5x06, CST816, XPT2046 and the rest).
 
-This is version 0.1.7. Its interfaces may still change.
+This is version 0.2.0. Its interfaces may still change.
 
 ## Contents
 
@@ -75,17 +75,17 @@ DGX-DI is an ESP-IDF component, published in the ESP Component Registry as
 `jef-sure/dgx-di`. Add it to a project:
 
 ```sh
-idf.py add-dependency "jef-sure/dgx-di^0.1.7"
+idf.py add-dependency "jef-sure/dgx-di^0.2.0"
 ```
 
 or put it into `main/idf_component.yml` yourself:
 
 ```yaml
 dependencies:
-  jef-sure/dgx-di: "^0.1.7"
+  jef-sure/dgx-di: "^0.2.0"
 ```
 
-It brings DGX along (`jef-sure/dgx` 0.11.0 or a later 0.11: the pad lies in
+It brings DGX along (`jef-sure/dgx` 0.12.0 or a later 0.12: the pad lies in
 its overlay layer, DGX makes a keyboard's font at the build, and its window
 on the computer gives the mouse): the
 component manager puts both into `managed_components/`, and that is all. It
@@ -450,7 +450,7 @@ if (pad.pressed & DGX_DI_PAD_A) { /* jump */ }
 if (pad.buttons & DGX_DI_PAD_LEFT) { /* walk to the left */ }
 
 // the frame, from a virtual screen: mixed with the pad on its way to the display
-dgx_vscreen8_to_screen16(screen, 0, 0, frame, lut, DGX_LUT_SCALE(4));
+dgx_vscreen8_to_screen16(screen, 0, 0, frame, lut, DGX_VSCREEN_SCALE(4));
 ```
 
 The classic pad is a cross of 40 mm under the left thumb, 30 mm from the left
@@ -713,8 +713,12 @@ dgx_di_keyboard_font(keys keys.json)
 #include "dgx_fonts.h"
 
 dgx_di_keyboard_open(&kb, screen, DGX_FONTS_BOARD_WIDTH_MM, DGX_FONTS_BOARD_HEIGHT_MM, keys_start, keys_end - keys_start,
-                     dgx_font_keys(), &field);
+                     &dgx_font_keys, &field);
 ```
+
+A font is a constant since DGX 0.12: the keyboard is given `&dgx_font_keys`.
+`dgx_font_keys()`, as programs wrote it before, builds with a warning until
+DGX 1.0.
 
 `dgx_di_keyboard_font(<name> <layout.json>)` comes with DGX-DI (its
 `project_include.cmake`): it reads the layout's font and the letters of its
@@ -737,7 +741,7 @@ a TTF, the letters of the layout looked up), and gave it to
 - in the program's CMakeLists give the display once, `dgx_fonts_board(PIXELS
   … MM …)`, and `dgx_di_keyboard_font(keys keys.json)` (a name of the
   program's choice; DGX's need names are of the whole project);
-- give the keyboard `dgx_font_keys()` and `DGX_FONTS_BOARD_WIDTH_MM`,
+- give the keyboard `&dgx_font_keys` and `DGX_FONTS_BOARD_WIDTH_MM`,
   `_HEIGHT_MM` instead of the font made by hand and the millimetres written
   twice; drop the font's own `.c` from the program;
 - DGX 0.8.0 or later, from the registry; a checkout of DGX instead of it
@@ -1104,7 +1108,7 @@ pixels: `x`, `y`, `r`); `alpha` (of the last `dgx_di_pad_show()`).
 
 | Function | What it does |
 | --- | --- |
-| `bool dgx_di_keyboard_open(dgx_di_keyboard_t *kb, dgx_screen_t *display, int width_mm, int height_mm, const uint8_t *layout, size_t size, dgx_font_t *font, const dgx_di_rect_t *field)` | The keyboard of a layout (a blob, kept) opened on the display as it stands, placed away from the field (may be `NULL`) and drawn. `false`, nothing drawn: no such blob, past the limits, does not fit, not a 16-bit display. |
+| `bool dgx_di_keyboard_open(dgx_di_keyboard_t *kb, dgx_screen_t *display, int width_mm, int height_mm, const uint8_t *layout, size_t size, const dgx_font_t *font, const dgx_di_rect_t *field)` | The keyboard of a layout (a blob, kept) opened on the display as it stands, placed away from the field (may be `NULL`) and drawn. `false`, nothing drawn: no such blob, past the limits, does not fit, not a 16-bit display. |
 | `int dgx_di_keyboard_take(dgx_di_keyboard_t *kb, dgx_di_pointer_t *pointer, uint32_t now_ms, uint32_t *typed, int max)` | The fingers of the last read taken: those on the band claimed, keys drawn pressed, keys let go typed. The code points since the last take into `typed`, at most `max` (the rest stay); how many. |
 | `void dgx_di_keyboard_draw(dgx_di_keyboard_t *kb)` | All of it drawn again. |
 | `void dgx_di_keyboard_draw_to(const dgx_di_keyboard_t *kb, dgx_screen_t *scr, int ox, int oy)` | The keyboard as the display has it now (its page, shift, the keys pressed) drawn on another 16-bit screen, the display's pixel (`ox`, `oy`) at its (0, 0), cut by it: a [mirror](#a-mirror-of-the-display). Nothing when closed. |
@@ -1223,7 +1227,8 @@ mixing (`tools/keyboard-editor/test.js`, `tools/pad-editor/test.js`), and
 with both they check the editors' templates: nothing wrong on the displays
 they are for, and the tools make blobs of them. Fonts of DGX read by the
 keyboard editor are drawn as DGX draws them, compared pixel for pixel with
-`font_dump`. With CMake too, `dgx_di_keyboard_font()` runs as a script on the
+`font_dump`, and read the same as constants and as font2c wrote them before
+DGX 0.12. With CMake too, `dgx_di_keyboard_font()` runs as a script on the
 ready layouts and the templates: the letters it gives DGX are those of the
 labels, its requests are as DGX takes them, and its letters are not written
 again unchanged. Each editor's actions, the mouse's too, are tested by its

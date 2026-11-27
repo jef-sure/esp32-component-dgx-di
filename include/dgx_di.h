@@ -94,7 +94,7 @@ typedef struct {
  * of each axis (what bends: an edge pressed together); between two points in proportion, past the ends as the end's
  * piece goes, within the display.
  */
-enum { DGX_DI_CALIBRATION_VERSION = 1, DGX_DI_KNOTS = 3 };
+enum { DGX_DI_CALIBRATION_VERSION = 1, DGX_DI_KNOTS = 5 };
 
 typedef struct {
     uint16_t      version;                    /* DGX_DI_CALIBRATION_VERSION */
@@ -162,7 +162,8 @@ bool dgx_di_pointer_calibrate(dgx_di_pointer_t *pointer, const dgx_di_calibratio
  * A calibration made from targets measured on a device under a display of width x height (its own orientation): the
  * flags found (which of the device's axes goes along which of the display's, and which way), the affine of least
  * squares over all the targets, then the points of each axis through what is left (the targets by where they were
- * meant along it, up to DGX_DI_KNOTS places); how far off without and with it. false when the targets do not span the
+ * meant along it, up to DGX_DI_KNOTS places: none along an axis the targets stand at more places of, nor along one they
+ * were not taken in their order along); how far off without and with it. false when the targets do not span the
  * display (fewer than 4, or all in a line).
  */
 bool dgx_di_calibration_make(dgx_di_calibration_t *calibration, const dgx_di_device_t *device, int width, int height,
@@ -219,9 +220,11 @@ enum {
 /*
  * The gestures, in millimetres of the display and milliseconds: a swipe, away from where it went down TRAVEL along an
  * axis; from an edge, when it went down within BAND of that edge and went away from it; a long press, down LONG and
- * never farther than SLOP from where it went down.
+ * never farther than SLOP from where it went down. A small display, under SMALL across its smaller side (a watch's),
+ * has BAND and TRAVEL of its own, a share of that side, 0.15 and 0.25 of it (on a round one of 34 mm 5.1 and 8.5 mm):
+ * there a swipe would cross the glass (dgx_di_touch_band_tenths, dgx_di_touch_travel_tenths).
  */
-enum { DGX_DI_EDGE_BAND_MM = 9, DGX_DI_SWIPE_TRAVEL_MM = 15, DGX_DI_LONG_MS = 500, DGX_DI_LONG_SLOP_MM = 3 };
+enum { DGX_DI_EDGE_BAND_MM = 9, DGX_DI_SWIPE_TRAVEL_MM = 15, DGX_DI_LONG_MS = 500, DGX_DI_LONG_SLOP_MM = 3, DGX_DI_SMALL_MM = 40 };
 
 /*
  * A touch: what a finger does on the display, from its points in pixels of the display, whoever gives them (the first
@@ -251,6 +254,10 @@ typedef struct {
  * and height as it stands now (as the screen gives its pixels now); they turn with it after. NULL or 0: no gestures.
  */
 void dgx_di_touch_display(dgx_di_touch_t *touch, const dgx_screen_t *screen, int width_mm, int height_mm);
+
+/* The band of an edge and the travel of a swipe on the display given, in tenths of a millimetre (0: none given). */
+int dgx_di_touch_band_tenths(const dgx_di_touch_t *touch);
+int dgx_di_touch_travel_tenths(const dgx_di_touch_t *touch);
 
 /* Take the point as it is at now_ms: where, and whether it is down; pressed, released and a gesture are worked out from the last time. */
 void dgx_di_touch_take(dgx_di_touch_t *touch, int x, int y, bool down, uint32_t now_ms);

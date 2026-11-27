@@ -164,14 +164,38 @@ static bool aim(dgx_di_device_t *d, dgx_screen_t *s, const dgx_di_pointer_t *sho
     return true;
 }
 
-bool dgx_di_calibrate_measure(dgx_di_device_t *device, dgx_screen_t *screen, int rounds, dgx_di_calibration_t *calibration)
+/* the targets in their order: the corners, the middles of the edges, the middle; which way from the middle each lies */
+static const int8_t WAY[AIMS][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}, {0, -1}, {1, 0}, {0, 1}, {-1, 0}, {0, 0}};
+
+/* a place along an axis of n: the middle, or so far from it this way (the other way as far from the other end) */
+static int along(int n, int way, int far)
+{
+    return !way ? n / 2 : way > 0 ? n / 2 + far : n - 1 - (n / 2 + far);
+}
+
+/*
+ * Where the targets stand on a display of w x h. In from the edges by an eighth of the smaller side, 48 pixels at
+ * most. On a round display, whose corners are not glass, on a ring round the middle of the circle of the smaller side,
+ * their crosses inside it: the middles of the edges straight out, the corners on the diagonals.
+ */
+static void targets(int w, int h, bool circle, int x[AIMS], int y[AIMS])
+{
+    const int side = w < h ? w : h, e = side / 8 < 48 ? side / 8 : 48, r = side / 2;
+    const int ring = r > 2 * ARM ? r - 1 - ARM : r / 2, slant = ring * 181 / 256; /* 181 / 256: 1 / sqrt(2) */
+    for (int i = 0; i < AIMS; ++i) {
+        const bool corner = WAY[i][0] && WAY[i][1];
+        const int  far = !circle ? 0 : corner ? slant : ring;
+        x[i] = circle ? along(w, WAY[i][0], far) : along(w, WAY[i][0], w - 1 - e - w / 2);
+        y[i] = circle ? along(h, WAY[i][1], far) : along(h, WAY[i][1], h - 1 - e - h / 2);
+    }
+}
+
+static bool measure(dgx_di_device_t *device, dgx_screen_t *screen, int rounds, dgx_di_calibration_t *calibration, bool circle)
 {
     if (!device || !device->read || !screen) return false;
     const int w = screen->width, h = screen->height, ow = screen->swap_xy ? h : w, oh = screen->swap_xy ? w : h;
-    const int e = (w < h ? w : h) / 8 < 48 ? (w < h ? w : h) / 8 : 48;
-    const int xs[3] = {e, w / 2, w - 1 - e}, ys[3] = {e, h / 2, h - 1 - e};
-    /* the corners, the middles of the edges, the middle */
-    static const uint8_t at[AIMS][2] = {{0, 0}, {2, 0}, {2, 2}, {0, 2}, {1, 0}, {2, 1}, {1, 2}, {0, 1}, {1, 1}};
+    int       xs[AIMS], ys[AIMS];
+    targets(w, h, circle, xs, ys);
     dgx_di_aim_t aims[AIMS];
     int          count[AIMS] = {0};
     /* the touches kept and the text: on the heap, the stack of a small chip's task is short */
@@ -193,7 +217,7 @@ bool dgx_di_calibrate_measure(dgx_di_device_t *device, dgx_screen_t *screen, int
         if (have) dgx_di_pointer_init(&shown, device, c.flags, screen), dgx_di_pointer_calibrate(&shown, &c);
         int sum = 0, worst = 0;
         for (int i = 0; i < AIMS; ++i) {
-            const int x = xs[at[i][0]], y = ys[at[i][1]];
+            const int x = xs[i], y = ys[i];
             int       rx, ry;
             if (!aim(device, screen, have ? &shown : NULL, x, y, &rx, &ry, &blink, &gap)) {
                 --i; /* lifted before a point was taken: the same target again */
@@ -216,7 +240,7 @@ bool dgx_di_calibrate_measure(dgx_di_device_t *device, dgx_screen_t *screen, int
         /* the calibration of the rounds so far: each target where the device took it, the median of its touches */
         for (int i = 0; i < AIMS; ++i) {
             const int n = count[i] < KEPT ? count[i] : KEPT;
-            own(screen, xs[at[i][0]], ys[at[i][1]], &aims[i].meant_x, &aims[i].meant_y);
+            own(screen, xs[i], ys[i], &aims[i].meant_x, &aims[i].meant_y);
             aims[i].x = median(kept_x[i], n), aims[i].y = median(kept_y[i], n);
         }
         if (dgx_di_calibration_make(&c, device, ow, oh, aims, AIMS)) {
@@ -227,6 +251,9 @@ bool dgx_di_calibrate_measure(dgx_di_device_t *device, dgx_screen_t *screen, int
             ESP_LOGI(TAG, "%s", text);
             dgx_di_calibration_code(&c, text, TEXT);
             ESP_LOGI(TAG, "the calibration of %d round%s: %s", round, round == 1 ? "" : "s", text);
+            if (!c.knots_x || !c.knots_y)
+                ESP_LOGW(TAG, "round %d: no points along %s: the targets were not taken in their order along it", round,
+                         !c.knots_x && !c.knots_y ? "either axis" : !c.knots_x ? "x" : "y");
         } else {
             ESP_LOGW(TAG, "round %d: the targets make no calibration (do they span the display?)", round);
         }
@@ -235,4 +262,14 @@ bool dgx_di_calibrate_measure(dgx_di_device_t *device, dgx_screen_t *screen, int
     free(kept);
     if (have && calibration) *calibration = c;
     return have;
+}
+
+bool dgx_di_calibrate_measure(dgx_di_device_t *device, dgx_screen_t *screen, int rounds, dgx_di_calibration_t *calibration)
+{
+    return measure(device, screen, rounds, calibration, false);
+}
+
+bool dgx_di_calibrate_measure_round(dgx_di_device_t *device, dgx_screen_t *screen, int rounds, dgx_di_calibration_t *calibration)
+{
+    return measure(device, screen, rounds, calibration, true);
 }

@@ -12,7 +12,16 @@
 extern const char board_name[];
 extern const int  board_mm_w, board_mm_h;
 
-/* the pad tried on it: the classic one (NULL) or the board's own, when the classic does not fit the display */
+/*
+ * a round display, its glass the circle of its smaller side: the calibration's targets on a ring
+ * (dgx_di_calibrate_measure_round), each line of text centred in the circle, the edges swiped at their middles
+ */
+extern const bool board_round;
+
+/*
+ * the pad tried on it: the classic one (NULL) or the board's own, when the classic does not fit the display; a count
+ * below 0: no pad on this board
+ */
 extern const dgx_di_pad_item_t *const board_pad;
 extern const int                      board_pad_count;
 

@@ -10,7 +10,8 @@
  *     BACK, a circle round the cross in one touch.
  *
  * A board without a calibration in its file is measured first; then, and on a board with one, a menu of the three, the
- * results so far above it and in the log (lines with RESULT). The board, its display and its panel come from its file
+ * results so far above it and in the log (lines with RESULT). On a round display (board_round) the targets stand on a
+ * ring, each line of text is centred in the circle, and a board with no room for a pad has none. The board, its display and its panel come from its file
  * (board.h). A gesture or a task of the pad for more fingers than the panel sees at once is left out, and said so: an
  * XPT2046 and the mouse of the computer (board_computer.c) see one.
  */
@@ -19,6 +20,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "sdkconfig.h"
 
 #include "board.h"
 #include "dgx_bits.h"
@@ -29,6 +32,9 @@
 #include "dgx_font.h"
 #include "dgx_fonts.h"
 #include "dgx_overlay.h"
+#if CONFIG_TOUCH_CHECK_SNAPSHOTS
+#include "dgx_snapshot.h"
+#endif
 #include "dgx_vscreen.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -37,7 +43,13 @@
 
 static const char *TAG = "touch_check";
 
-enum { LOOK_MS = 10, TRIES = 3, LINE = 22 };
+enum { LOOK_MS = 10, TRIES = 3 };
+
+/*
+ * from one line of text to the next, the first line's baseline, the lowest a button reaches: 22, 26 and the display's
+ * bottom but 8 on a board of the 3.4 mm font, made from the font and the circle on a round display (app_main)
+ */
+static int LINE = 22, TOP = 26, BOTTOM;
 
 static dgx_screen_t        *scr;
 static dgx_di_device_t     *dev;
@@ -120,7 +132,46 @@ static int para_on(dgx_screen_t *s, int x, int y, int w, uint32_t color, const c
     return y;
 }
 
-#define para(x, y, color, ...) para_on(scr, x, y, W - 2 * (x), color, __VA_ARGS__)
+/* the glass across the rows y0..y1 on a round display: the circle's chord at the end of them farther from its middle, less a margin */
+static void chord(int y0, int y1, int *left, int *width)
+{
+    const int r = (W < H ? W : H) / 2, a = abs(y0 - H / 2), b = abs(y1 - H / 2), d = a > b ? a : b;
+    const int half = d >= r ? 0 : (int)sqrtf((float)(r * r - d * d)) - 8;
+    *left = W / 2 - (half > 0 ? half : 0), *width = half > 0 ? 2 * half : 0;
+}
+
+/*
+ * text wrapped as para_on, each line as wide as the circle is there and centred in it: the baseline after it. Before
+ * the calibration a line does not cross the button in the middle (go_on): the text goes on under it.
+ */
+static int para_circle(int y, uint32_t color, const char *fmt, ...)
+{
+    char    buf[256], line[256];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    for (const char *p = buf; *p; y += LINE) {
+        if (!calibrated && y + LINE / 4 > H / 2 - 34 && y - LINE * 3 / 4 < H / 2 + 34) y = H / 2 + 34 + LINE * 3 / 4;
+        int left, w;
+        chord(y - LINE * 3 / 4, y + LINE / 4, &left, &w);
+        size_t fit = 0;
+        for (size_t end = 0;; ++end) {
+            while (p[end] && p[end] != ' ') ++end;
+            memcpy(line, p, end), line[end] = 0;
+            if (fit && width_of(line) > w) break;
+            fit = end;
+            if (!p[end]) break;
+        }
+        memcpy(line, p, fit), line[fit] = 0;
+        dgx_font_draw(&(dgx_font_context_t){.scr = scr, .font = &dgx_font_check, .color = color}, W / 2 - width_of(line) / 2, y, line);
+        for (p += fit; *p == ' '; ++p) {}
+    }
+    return y;
+}
+
+/* a page's text: from x in on a display, centred in the circle on a round one */
+#define para(x, y, color, ...) (board_round ? para_circle(y, color, __VA_ARGS__) : para_on(scr, x, y, W - 2 * (x), color, __VA_ARGS__))
 
 static void clear(void)
 {
@@ -155,7 +206,39 @@ typedef struct {
 static void button_draw(dgx_screen_t *s, const button_t *b)
 {
     dgx_fill_rectangle(s, b->r.x, b->r.y, b->r.w, b->r.h, b->color);
-    text_on(s, b->r.x + (b->r.w - width_of(b->label)) / 2, b->r.y + b->r.h / 2 + 6, WHITE, "%s", b->label);
+    text_on(s, b->r.x + (b->r.w - width_of(b->label)) / 2, b->r.y + b->r.h / 2 + (LINE + 2) / 4, WHITE, "%s", b->label);
+}
+
+/* the page as it stands, in the log as a picture (TOUCH_CHECK_SNAPSHOTS) */
+static void snapshot(void)
+{
+#if CONFIG_TOUCH_CHECK_SNAPSHOTS
+    static int page;
+    char       name[16];
+    snprintf(name, sizeof name, "page%02d", ++page);
+    dgx_screen_snapshot_print(scr, 0, 0, 0, 0, name, NULL);
+#endif
+}
+
+/*
+ * n buttons with their labels, their colour, laid out over the bottom of the page: in a row across it, or on a round
+ * display where a row of them does not fit, one above another in the middle; the top of the highest
+ */
+static int lay_out(button_t *b, int n, const char *const *labels, uint32_t color)
+{
+    const int h = 56, gap = 10;
+    int       left = 10, wide = W - 20, most = 0;
+    if (board_round) chord(BOTTOM - h, BOTTOM, &left, &wide);
+    for (int i = 0; i < n; ++i) most = width_of(labels[i]) > most ? width_of(labels[i]) : most;
+    const int bw = (wide - (n - 1) * gap) / n;
+    if (!board_round || most + 24 <= bw) {
+        for (int i = 0; i < n; ++i) b[i] = (button_t){{.x = (int16_t)(left + i * (bw + gap)), .y = (int16_t)(BOTTOM - h), .w = (int16_t)bw, .h = h}, labels[i], color};
+        return BOTTOM - h;
+    }
+    const int cw = most + 48;
+    for (int i = 0; i < n; ++i)
+        b[i] = (button_t){{.x = (int16_t)(W / 2 - cw / 2), .y = (int16_t)(BOTTOM - h - (n - 1 - i) * (h + 8)), .w = (int16_t)cw, .h = h}, labels[i], color};
+    return BOTTOM - h - (n - 1) * (h + 8);
 }
 
 /* the button of n clicked */
@@ -165,6 +248,7 @@ static int choose(button_t *buttons, int n)
     dgx_di_rects_t set;
     for (int i = 0; i < n; ++i) rects[i] = buttons[i].r, button_draw(scr, &buttons[i]);
     dgx_di_rects_init(&set, rects, n);
+    snapshot();
     for (;; wait_ms(LOOK_MS)) {
         dgx_di_pointer_read(&pointer, now_ms());
         dgx_di_rects_take(&set, &pointer, now_ms());
@@ -179,7 +263,7 @@ static int choose(button_t *buttons, int n)
  */
 static void go_on(const char *label)
 {
-    const int y = calibrated ? H - 64 : H / 2 - 28;
+    const int y = calibrated ? BOTTOM - 56 : H / 2 - 28;
     button_t  b = {{.x = (int16_t)(W / 2 - 90), .y = (int16_t)y, .w = 180, .h = 56}, label, rgb(30, 110, 50)};
     choose(&b, 1);
     all_up();
@@ -189,29 +273,62 @@ static void go_on(const char *label)
 
 static char code[900];
 
+static bool dot_done, dot_under; /* the calibration tried by a trace of the finger: told under it, or not */
+
+/* the finger leaves a trace where the pointer has it: under the finger, or beside it, told by a button */
+static void dot_check(void)
+{
+    clear();
+    const int y = para(10, TOP, YELLOW, "Проверка калибровки.");
+    para(10, y, WHITE, "Водите пальцем по экрану, и у края тоже. След должен идти прямо под пальцем.");
+    static const char *const labels[2] = {"След под пальцем", "След в стороне"};
+    button_t                 b[2];
+    lay_out(b, 2, labels, rgb(30, 110, 50));
+    b[1].color = rgb(110, 40, 40);
+    dgx_di_rect_t  rects[2] = {b[0].r, b[1].r};
+    dgx_di_rects_t set;
+    for (int i = 0; i < 2; ++i) button_draw(scr, &b[i]);
+    dgx_di_rects_init(&set, rects, 2);
+    snapshot();
+    for (;; wait_ms(LOOK_MS)) {
+        const uint32_t t = now_ms();
+        dgx_di_pointer_read(&pointer, t);
+        int x, ty;
+        if (dgx_di_pointer_first(&pointer, &x, &ty)) dgx_fill_rectangle(scr, x - 3, ty - 3, 7, 7, YELLOW);
+        dgx_di_rects_take(&set, &pointer, t);
+        if (rects[0].flags & DGX_DI_RECT_CLICKED) dot_under = true;
+        if ((rects[0].flags | rects[1].flags) & DGX_DI_RECT_CLICKED) break;
+    }
+    dot_done = true;
+    ESP_LOGI(TAG, "RESULT the trace %s the finger", dot_under ? "under" : "beside");
+    snapshot();
+    all_up();
+}
+
 static void calibrate(void)
 {
     clear();
-    text(10, 26, YELLOW, "Калибровка: 3 круга по 9 крестов.");
-    para(10, 26 + LINE, WHITE, "Нажмите в центр мигающего креста и держите, пока он не погаснет. Потом уберите палец.");
+    const int y = para(10, TOP, YELLOW, "Калибровка: 3 круга по 9 крестов.");
+    para(10, y, WHITE, "Нажмите в центр мигающего креста и держите, пока он не погаснет. Потом уберите палец.");
     go_on("Начать");
     dgx_di_calibration_t made;
-    const bool           ok = dgx_di_calibrate_measure(dev, scr, 3, &made);
+    const bool           ok = board_round ? dgx_di_calibrate_measure_round(dev, scr, 3, &made) : dgx_di_calibrate_measure(dev, scr, 3, &made);
     clear();
     if (!ok) {
-        para(10, 26, RED, calibrated ? "Калибровка не вышла: нажатия не легли по всему экрану. Осталась прежняя."
-                                     : "Калибровка не вышла: нажатия не легли по всему экрану. Дальше без неё.");
+        para(10, TOP, RED, calibrated ? "Калибровка не вышла: нажатия не легли по всему экрану. Осталась прежняя."
+                                      : "Калибровка не вышла: нажатия не легли по всему экрану. Дальше без неё.");
         ESP_LOGE(TAG, "RESULT the calibration failed");
     } else {
         calibration = made, calibrated = measured = true;
         dgx_di_pointer_calibrate(&pointer, &calibration);
         dgx_di_calibration_code(&calibration, code, sizeof code);
         ESP_LOGI(TAG, "RESULT calibration: %s", code);
-        text(10, 26, GREEN, "Калибровка готова.");
-        para(10, 26 + LINE, WHITE, "Промах в среднем: без неё %d.%d px, с ней %d.%d px.", calibration.off_tenths / 10, calibration.off_tenths % 10,
+        const int ty = para(10, TOP, GREEN, "Калибровка готова.");
+        para(10, ty, WHITE, "Промах в среднем: без неё %d.%d px, с ней %d.%d px.", calibration.off_tenths / 10, calibration.off_tenths % 10,
              calibration.left_tenths / 10, calibration.left_tenths % 10);
     }
     go_on("Дальше");
+    if (ok) dot_check();
 }
 
 /* ---------------------------------------------------------------- the gestures */
@@ -239,20 +356,22 @@ typedef struct {
     int16_t     ty;            /* the text's first line, the same */
     const char *say;
     const char *name;          /* in the log */
+    const char *brief;         /* on a round display, where its arrow leaves room for a line: say in short */
 } gesture_t;
 
 static const gesture_t gestures[] = {
-    {G_EDGE, DGX_DI_EDGE_TOP, 500, 4, 500, 420, 640, "Поставьте палец на верхний край экрана и проведите вниз, по стрелке.", "swipe from the top edge"},
-    {G_EDGE, DGX_DI_EDGE_BOTTOM, 500, 996, 500, 580, 120, "Поставьте палец на нижний край экрана и проведите вверх, по стрелке.", "swipe from the bottom edge"},
-    {G_EDGE, DGX_DI_EDGE_LEFT, 4, 650, 350, 650, 120, "Поставьте палец на левый край экрана и проведите вправо, по стрелке.", "swipe from the left edge"},
-    {G_EDGE, DGX_DI_EDGE_RIGHT, 996, 650, 650, 650, 120, "Поставьте палец на правый край экрана и проведите влево, по стрелке.", "swipe from the right edge"},
-    {G_SWIPE, DGX_DI_SWIPE_UP, 500, 780, 500, 400, 120, "Поставьте палец на точку и проведите вверх, по стрелке.", "swipe up"},
-    {G_SWIPE, DGX_DI_SWIPE_DOWN, 500, 400, 500, 780, 120, "Поставьте палец на точку и проведите вниз, по стрелке.", "swipe down"},
-    {G_SWIPE, DGX_DI_SWIPE_LEFT, 700, 620, 300, 620, 120, "Поставьте палец на точку и проведите влево, по стрелке.", "swipe left"},
-    {G_SWIPE, DGX_DI_SWIPE_RIGHT, 300, 620, 700, 620, 120, "Поставьте палец на точку и проведите вправо, по стрелке.", "swipe right"},
-    {G_LONG, 0, 500, 620, 0, 0, 120, "Нажмите в кольцо и держите, пока оно не станет зелёным. Потом уберите.", "long press"},
-    {G_TWO, 0, 300, 620, 700, 620, 120, "Поставьте два пальца сразу, по одному в каждое кольцо. Держите.", "two fingers at once"},
-    {G_HOLD_MOVE, 0, 180, 620, 0, 0, 120, "Одним пальцем держите левое кольцо. Другим проведите по стрелке справа.", "one held, another moves"},
+    {G_EDGE, DGX_DI_EDGE_TOP, 500, 4, 500, 420, 640, "Проведите от верхнего края вниз, по стрелке до конца.", "swipe from the top edge", NULL},
+    {G_EDGE, DGX_DI_EDGE_BOTTOM, 500, 996, 500, 580, 120, "Проведите от нижнего края вверх, по стрелке до конца.", "swipe from the bottom edge", NULL},
+    {G_EDGE, DGX_DI_EDGE_LEFT, 4, 650, 350, 650, 120, "Проведите от левого края вправо, по стрелке до конца.", "swipe from the left edge", NULL},
+    {G_EDGE, DGX_DI_EDGE_RIGHT, 996, 650, 650, 650, 120, "Проведите от правого края влево, по стрелке до конца.", "swipe from the right edge", NULL},
+    {G_SWIPE, DGX_DI_SWIPE_UP, 500, 780, 500, 400, 120, "Проведите от точки вверх, по стрелке до конца.", "swipe up", "Вверх до конца стрелки."},
+    {G_SWIPE, DGX_DI_SWIPE_DOWN, 500, 400, 500, 780, 120, "Проведите от точки вниз, по стрелке до конца.", "swipe down", "Вниз до конца стрелки."},
+    {G_SWIPE, DGX_DI_SWIPE_LEFT, 700, 620, 300, 620, 120, "Проведите от точки влево, по стрелке до конца.", "swipe left", NULL},
+    {G_SWIPE, DGX_DI_SWIPE_RIGHT, 300, 620, 700, 620, 120, "Проведите от точки вправо, по стрелке до конца.", "swipe right", NULL},
+    {G_LONG, 0, 500, 620, 0, 0, 120, "Нажмите в кольцо и держите, пока оно не станет зелёным. Потом уберите.", "long press",
+     "Держите палец в кольце, пока оно не позеленеет."},
+    {G_TWO, 0, 300, 620, 700, 620, 120, "Поставьте два пальца сразу, по одному в каждое кольцо. Держите.", "two fingers at once", NULL},
+    {G_HOLD_MOVE, 0, 180, 620, 0, 0, 120, "Одним пальцем держите левое кольцо. Другим проведите по стрелке справа.", "one held, another moves", NULL},
 };
 #define GESTURES (int)(sizeof gestures / sizeof gestures[0])
 
@@ -281,25 +400,71 @@ static int gy(int v)
 #define HM_X0 (W / 2 - 10)
 #define HM_X1 (HM_X0 + (int)(25 * px_mm))
 
+/*
+ * A swipe's arrow, from x0, y0 to x1, y1: as the table has it, made longer where it falls short of the travel a swipe
+ * needs on this display (dgx_di_touch_travel_tenths) and 3 mm more, as on a small glass: a finger stops at the head. On
+ * a round display: from the rim at an edge; the plain ones up and down from 2.5 mm out of the band of the bottom edge,
+ * and to it (a finger set on a point lands a little below it), a line of text above.
+ */
+static void gesture_arrow(const gesture_t *g, int *x0, int *y0, int *x1, int *y1)
+{
+    const int need = (int)((dgx_di_touch_travel_tenths(&touch) + 30) * px_mm / 10), band = (int)(dgx_di_touch_band_tenths(&touch) * px_mm / 10);
+    const int low  = H - 1 - band - (int)(2.5f * px_mm);
+    *x0 = gx(g->x0), *y0 = gy(g->y0), *x1 = gx(g->x1), *y1 = gy(g->y1);
+    if (board_round) {
+        int left, wide;
+        chord(*y0, *y0, &left, &wide);
+        if (g->kind == G_EDGE && g->bit == DGX_DI_EDGE_LEFT) *x0 = left;
+        if (g->kind == G_EDGE && g->bit == DGX_DI_EDGE_RIGHT) *x0 = left + wide - 1;
+        if (g->kind == G_EDGE && g->bit == DGX_DI_EDGE_TOP) *y0 = 1;
+        if (g->kind == G_EDGE && g->bit == DGX_DI_EDGE_BOTTOM) *y0 = H - 2;
+        if (g->kind == G_SWIPE && g->bit == DGX_DI_SWIPE_UP) *y0 = low, *y1 = low - need;
+        if (g->kind == G_SWIPE && g->bit == DGX_DI_SWIPE_DOWN) *y0 = low - need, *y1 = low;
+    }
+    const int dx = *x1 - *x0, dy = *y1 - *y0, l = (int)sqrtf((float)(dx * dx + dy * dy));
+    if (l > 0 && l < need) *x1 = *x0 + dx * need / l, *y1 = *y0 + dy * need / l;
+}
+
+/* the ring of the long press: lower on a round display, under the text */
+static int long_y(const gesture_t *g)
+{
+    return board_round ? gy(660) : gy(g->y0);
+}
+
 static void gesture_draw(const gesture_t *g, int number, int of, int try)
 {
     clear();
     char head[48];
     snprintf(head, sizeof head, "Жест %d из %d%s", number, of, try ? ", ещё раз" : "");
-    const int ty = gy(g->ty) + 18;
-    text(10, ty, YELLOW, "%s", head);
-    para(10, ty + LINE, WHITE, "%s", g->say);
+    /* on a round display the text above the drawing, or under it when the arrow comes from the top */
+    const int ty = !board_round ? gy(g->ty) + 18 : g->kind == G_EDGE && g->bit == DGX_DI_EDGE_TOP ? H / 2 + 2 * LINE : TOP;
+    para(10, para(10, ty, YELLOW, "%s", head), WHITE, "%s", board_round && g->brief ? g->brief : g->say);
     const int r = (int)(6 * px_mm);
     switch (g->kind) {
     case G_EDGE:
-        /* the edge to start at, lit */
-        if (g->bit == DGX_DI_EDGE_TOP) dgx_fill_rectangle(scr, 0, 0, W, 4, YELLOW);
-        if (g->bit == DGX_DI_EDGE_BOTTOM) dgx_fill_rectangle(scr, 0, H - 4, W, 4, YELLOW);
-        if (g->bit == DGX_DI_EDGE_LEFT) dgx_fill_rectangle(scr, 0, 0, 4, H, YELLOW);
-        if (g->bit == DGX_DI_EDGE_RIGHT) dgx_fill_rectangle(scr, W - 4, 0, 4, H, YELLOW);
+        if (board_round) {
+            /* the rim lit where the edge is, the arrow from the glass's edge there */
+            const float a0 = g->bit == DGX_DI_EDGE_TOP ? -1.5708f : g->bit == DGX_DI_EDGE_BOTTOM ? 1.5708f : g->bit == DGX_DI_EDGE_LEFT ? 3.1416f : 0;
+            const int   rr = (W < H ? W : H) / 2 - 3;
+            for (int k = -5; k < 5; ++k) {
+                const float u = a0 + k * 0.07f, v = u + 0.07f;
+                dgx_draw_thick_line(scr, W / 2 + (int)(rr * cosf(u)), H / 2 + (int)(rr * sinf(u)), W / 2 + (int)(rr * cosf(v)), H / 2 + (int)(rr * sinf(v)), 5, YELLOW);
+            }
+        } else {
+            /* the edge to start at, lit */
+            if (g->bit == DGX_DI_EDGE_TOP) dgx_fill_rectangle(scr, 0, 0, W, 4, YELLOW);
+            if (g->bit == DGX_DI_EDGE_BOTTOM) dgx_fill_rectangle(scr, 0, H - 4, W, 4, YELLOW);
+            if (g->bit == DGX_DI_EDGE_LEFT) dgx_fill_rectangle(scr, 0, 0, 4, H, YELLOW);
+            if (g->bit == DGX_DI_EDGE_RIGHT) dgx_fill_rectangle(scr, W - 4, 0, 4, H, YELLOW);
+        }
         /* fall through */
-    case G_SWIPE: arrow(gx(g->x0), gy(g->y0), gx(g->x1), gy(g->y1), YELLOW); break;
-    case G_LONG: ring(gx(g->x0), gy(g->y0), r, YELLOW); break;
+    case G_SWIPE: {
+        int x0, y0, x1, y1;
+        gesture_arrow(g, &x0, &y0, &x1, &y1);
+        arrow(x0, y0, x1, y1, YELLOW);
+        break;
+    }
+    case G_LONG: ring(gx(g->x0), long_y(g), r, YELLOW); break;
     case G_TWO:
         ring(gx(g->x0), gy(g->y0), r, YELLOW);
         ring(gx(g->x1), gy(g->y1), r, YELLOW);
@@ -334,6 +499,7 @@ static void verdict(bool ok, const char *what, bool again)
     dgx_fill_rectangle(scr, bx, by, bw, 3, ok ? GREEN : RED);
     const int y = para_on(scr, bx + 12, by + 30, bw - 24, ok ? GREEN : RED, ok ? "Вышло: %s." : "Не вышло: %s.", what);
     text(bx + 12, y, WHITE, "%s", ok ? "Следующий жест." : again ? "Попробуйте ещё раз." : "Дальше, следующий жест.");
+    snapshot();
     wait_ms(ok ? 1200 : 2200);
     all_up();
 }
@@ -349,11 +515,12 @@ static bool one_finger(const gesture_t *g, const char **what)
         edge |= touch.edge, swipe |= touch.swipe;
         if (touch.long_press) {
             long_press = true;
-            if (g->kind == G_LONG) ring(gx(g->x0), gy(g->y0), (int)(6 * px_mm), GREEN);
+            if (g->kind == G_LONG) ring(gx(g->x0), long_y(g), (int)(6 * px_mm), GREEN);
         }
         if (touch.down) dgx_fill_rectangle(scr, touch.x - 1, touch.y - 1, 3, 3, WHITE);
         if (touch.released && any) break;
     }
+    snapshot(); /* the trace of the finger over the task */
     *what = told(edge, swipe, long_press);
     switch (g->kind) {
     case G_EDGE: return edge == g->bit && !swipe;
@@ -406,7 +573,7 @@ static bool two_fingers(const gesture_t *g, const char **what)
 /* one finger held in the ring, another gone along the arrow meanwhile, the held one neither lost nor moved */
 static bool hold_and_move(const gesture_t *g, const char **what)
 {
-    const int rx = gx(g->x0), ry = gy(g->y0), near = (int)(9 * px_mm), travel = (int)(DGX_DI_SWIPE_TRAVEL_MM * px_mm);
+    const int rx = gx(g->x0), ry = gy(g->y0), near = (int)(9 * px_mm), travel = (int)(dgx_di_touch_travel_tenths(&touch) * px_mm / 10);
     int       held = -1, mover = -1; /* fingers' indices */
     bool      any = false, lost = false, strayed = false;
     for (;; wait_ms(LOOK_MS)) {
@@ -437,7 +604,7 @@ static bool hold_and_move(const gesture_t *g, const char **what)
         }
         if (any && !n) break;
     }
-    *what = lost ? "держащий палец потерян" : strayed ? "держащий палец уехал из кольца" : "второй палец не прошёл 15 мм";
+    *what = lost ? "держащий палец потерян" : strayed ? "держащий палец уехал из кольца" : "второй палец прошёл мало";
     return false;
 }
 
@@ -449,8 +616,8 @@ static void gestures_check(void)
     gestures_tried = 0;
     for (int k = 0; k < GESTURES; ++k) gestures_tried += gesture_fingers(&gestures[k]) <= sees();
     clear();
-    text(10, 26, YELLOW, "Жесты: %d штук.", gestures_tried);
-    int y = para(10, 26 + LINE, WHITE, "Что сделать, будет написано и нарисовано на экране. На каждый жест 3 попытки.");
+    int y = para(10, TOP, YELLOW, "Жесты: %d штук.", gestures_tried);
+    y     = para(10, y, WHITE, "Что сделать, будет написано и нарисовано на экране. На каждый жест 3 попытки.");
     if (gestures_tried < GESTURES)
         para(10, y, GREY, "Жесты для нескольких пальцев пропущены (%d): панель видит пальцев: %d.", GESTURES - gestures_tried, sees());
     go_on("Начать");
@@ -522,8 +689,7 @@ static void pad_check(void)
     pad_tried = 0;
     for (int k = 0; k < PAD_TASKS; ++k) pad_tried += pad_tasks[k].fingers <= sees();
     clear();
-    text(10, 26, YELLOW, "Пад: %d заданий.", pad_tried);
-    const int below = para(10, 26 + LINE, WHITE, "Задание будет написано вверху. Получилось - сразу следующее. Не выходит - кнопка «Пропустить» справа вверху.");
+    const int below = para(10, para(10, TOP, YELLOW, "Пад: %d заданий.", pad_tried), WHITE, "Задание будет написано вверху. Получилось - сразу следующее. Не выходит - кнопка «Пропустить» справа вверху.");
     if (pad_tried < PAD_TASKS)
         para(10, below, GREY, "Задания для нескольких пальцев пропущены (%d): панель видит пальцев: %d.", PAD_TASKS - pad_tried, sees());
     go_on("Начать");
@@ -614,12 +780,17 @@ void app_main(void)
         ESP_LOGE(TAG, "no display");
         return;
     }
-    W = scr->width, H = scr->height, px_mm = (float)W / (float)board_mm_w;
+    W = scr->width, H = scr->height, px_mm = (float)W / (float)board_mm_w, BOTTOM = H - 8;
+    if (board_round) {
+        /* the first line where the circle is 3/5 of its width, the buttons down to where it is 2/3 */
+        const int r = (W < H ? W : H) / 2;
+        LINE = dgx_font_check.y_advance + 2, TOP = H / 2 - r * 4 / 5 + LINE, BOTTOM = H / 2 + r * 3 / 4;
+    }
     clear();
-    para(10, 26, YELLOW, "Проверка тача: %s", board_name);
+    const int first = para(10, TOP, YELLOW, "Проверка тача: %s", board_name);
     dev = board_touch();
     if (!dev) {
-        para(10, 26 + 2 * LINE, RED, "Тач не отвечает (подробности в журнале).");
+        para(10, first + LINE, RED, "Тач не отвечает (подробности в журнале).");
         return;
     }
     dgx_di_pointer_init(&pointer, dev, 0, scr);
@@ -628,32 +799,40 @@ void app_main(void)
         calibration = *board_calibration, calibrated = true;
     } else {
         if (board_calibration) ESP_LOGE(TAG, "the board's calibration is not for this panel and display: measured anew");
-        para(10, 26 + 2 * LINE, WHITE, "Сначала калибровка, потом можно выбрать жесты или пад. Что делать, будет на экране.");
+        para(10, first + LINE, WHITE, board_pad_count < 0 ? "Сначала калибровка, потом можно проверить жесты. Что делать, будет на экране."
+                                                                    : "Сначала калибровка, потом можно выбрать жесты или пад. Что делать, будет на экране.");
         go_on("Начать");
         calibrate();
     }
     for (;;) {
         clear();
-        int y = para(10, 26, YELLOW, "Проверка тача: %s", board_name);
+        /* on a round display the lines short, the board's name on its first page */
+        int y = board_round ? para(10, TOP, YELLOW, "Проверка тача") : para(10, TOP, YELLOW, "Проверка тача: %s", board_name);
         if (calibrated) {
-            y = para(10, y, WHITE, "Калибровка %s: промах без неё %d.%d px, с ней %d.%d px.", measured ? "измерена сейчас" : "из файла платы",
-                     calibration.off_tenths / 10, calibration.off_tenths % 10, calibration.left_tenths / 10, calibration.left_tenths % 10);
+            if (board_round)
+                y = para(10, y, WHITE, "Промах без калибровки %d.%d px, с ней %d.%d px.", calibration.off_tenths / 10, calibration.off_tenths % 10,
+                         calibration.left_tenths / 10, calibration.left_tenths % 10);
+            else
+                y = para(10, y, WHITE, "Калибровка %s: промах без неё %d.%d px, с ней %d.%d px.", measured ? "измерена сейчас" : "из файла платы",
+                         calibration.off_tenths / 10, calibration.off_tenths % 10, calibration.left_tenths / 10, calibration.left_tenths % 10);
             if (measured) ESP_LOGI(TAG, "RESULT calibration: %s", code);
         } else {
             y = para(10, y, RED, "Калибровки нет.");
         }
+        if (dot_done) y = para(10, y, dot_under ? WHITE : RED, dot_under ? "След под пальцем." : "След в стороне от пальца.");
         if (gestures_done) y = para(10, y, WHITE, "Жесты: %d из %d.", gestures_passed, gestures_tried);
         else y = para(10, y, GREY, "Жесты не проверялись.");
-        if (pad_done) y = para(10, y, WHITE, "Пад: %d из %d.", pad_passed, pad_tried);
-        else y = para(10, y, GREY, pad_failed ? "Пад не сделан: не хватило памяти." : "Пад не проверялся.");
+        if (board_pad_count >= 0) {
+            if (pad_done) y = para(10, y, WHITE, "Пад: %d из %d.", pad_passed, pad_tried);
+            else y = para(10, y, GREY, pad_failed ? "Пад не сделан: не хватило памяти." : "Пад не проверялся.");
+        }
         ESP_LOGI(TAG, "RESULT gestures %d of %d, pad %d of %d", gestures_passed, gestures_done ? gestures_tried : 0, pad_passed, pad_done ? pad_tried : 0);
         /* the menu, at the bottom: the pointer is calibrated by now, or the board has no calibration at all */
-        const int bw = (W - 40) / 3;
-        button_t  menu[3];
+        button_t                 menu[3];
         static const char *const labels[3] = {"Калибровка", "Жесты", "Пад"};
-        for (int i = 0; i < 3; ++i) menu[i] = (button_t){{.x = (int16_t)(10 + i * (bw + 10)), .y = (int16_t)(H - 66), .w = (int16_t)bw, .h = 56}, labels[i], rgb(30, 70, 120)};
-        text(10, H - 76, YELLOW, "Что проверить?");
-        const int c = choose(menu, 3);
+        const int                n = board_pad_count < 0 ? 2 : 3, top = lay_out(menu, n, labels, rgb(30, 70, 120));
+        if (y + LINE <= top) para(10, top - 10, YELLOW, "Что проверить?"); /* when the circle has room for it */
+        const int c = choose(menu, n);
         all_up();
         if (c == 0) calibrate();
         else if (c == 1) gestures_check();

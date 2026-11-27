@@ -21,6 +21,7 @@
 
 const char board_name[] = "Guition JC4827W543, 4.3\"";
 const int  board_mm_w = 95, board_mm_h = 54; /* its glass: 95.04 x 53.86 mm, as the panel's sheet has it */
+const bool board_round = false;
 
 /*
  * The classic pad is for a tablet: its cross of 40 mm would cover the half of these 54 mm and the X and BACK beside it.

@@ -71,8 +71,8 @@ static int targets(dgx_di_aim_t *aims, int flags, err_fn err)
     return n;
 }
 
-/* the worst a pointer by c takes points meant over the display between the targets */
-static int worst_between(const dgx_di_calibration_t *c, int flags, err_fn err)
+/* the worst a pointer by c takes points meant over the display between the targets; in the circle of r round the middle, if r */
+static int worst_within(const dgx_di_calibration_t *c, int flags, err_fn err, int r)
 {
     static const dgx_screen_t s = {.width = W, .height = H, .dir_x = DgxScreenLeftRight, .dir_y = DgxScreenTopBottom};
     dgx_di_pointer_t          p;
@@ -84,6 +84,7 @@ static int worst_between(const dgx_di_calibration_t *c, int flags, err_fn err)
             double  ex, ey;
             int16_t dx, dy;
             int     mx, my;
+            if (r && (x - W / 2) * (x - W / 2) + (y - H / 2) * (y - H / 2) > r * r) continue;
             err(x, y, &ex, &ey);
             device_point(flags, ex, ey, &dx, &dy);
             dgx_di_pointer_map(&p, dx, dy, &mx, &my, NULL);
@@ -93,9 +94,14 @@ static int worst_between(const dgx_di_calibration_t *c, int flags, err_fn err)
     return worst;
 }
 
+static int worst_between(const dgx_di_calibration_t *c, int flags, err_fn err)
+{
+    return worst_within(c, flags, err, 0);
+}
+
 int main(void)
 {
-    dgx_di_aim_t         aims[16];
+    dgx_di_aim_t         aims[25];
     dgx_di_calibration_t c;
 
     /*
@@ -155,12 +161,36 @@ int main(void)
         CHECK(!dgx_di_calibration_make(&c, &device, 0, H, aims, n));
     }
 
+    /*
+     * on a ring, as on a round display: the middles of the edges straight out from the middle, the corners on the
+     * diagonals, 5 places along each axis; the bottom pressed together, nearer with the points than without them
+     */
+    {
+        const int flags = DGX_DI_SWAP_XY | DGX_DI_MIRROR_Y, r = W / 2 - 31, slant = r * 181 / 256;
+        static const int way[9][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}, {0, -1}, {1, 0}, {0, 1}, {-1, 0}, {0, 0}};
+        for (int i = 0; i < 9; ++i) {
+            const int far = way[i][0] && way[i][1] ? slant : r, x = W / 2 + way[i][0] * far, y = H / 2 + way[i][1] * far;
+            double    ex, ey;
+            bent(x, y, &ex, &ey);
+            aims[i].meant_x = (int16_t)x, aims[i].meant_y = (int16_t)y;
+            device_point(flags, ex, ey, &aims[i].x, &aims[i].y);
+        }
+        CHECK(dgx_di_calibration_make(&c, &device, W, H, aims, 9) && c.flags == flags);
+        CHECK(c.knots_x == 5 && c.knots_y == 5);
+        CHECK(c.left_worst_tenths <= 10);
+        dgx_di_calibration_t affine_alone = c;
+        affine_alone.knots_x = affine_alone.knots_y = 0;
+        const int with = worst_within(&c, flags, bent, r), without = worst_within(&affine_alone, flags, bent, r);
+        if (with >= without) fprintf(stderr, "ring: %d off with the points, %d without\n", with, without);
+        CHECK(with < without);
+    }
+
     /* more places along an axis than points: no points on it, the affine still */
     {
         int n = 0;
-        for (int j = 0; j < 4; ++j)
+        for (int j = 0; j < DGX_DI_KNOTS + 1; ++j)
             for (int i = 0; i < 3; ++i, ++n) {
-                const int x = (int[]){48, 400, 751}[i], y = 48 + j * 390;
+                const int x = (int[]){48, 400, 751}[i], y = 48 + j * (H - 97) / DGX_DI_KNOTS;
                 double    ex, ey;
                 skewed(x, y, &ex, &ey);
                 aims[n].meant_x = (int16_t)x, aims[n].meant_y = (int16_t)y;

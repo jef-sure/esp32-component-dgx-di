@@ -29,7 +29,7 @@ LDLIBS   += $(DGX_HOST_LDLIBS) $(DGX_HOST_WINDOW_LDLIBS)
 # the font of the check, as main/CMakeLists.txt asks for it, for the JC4827W543's pixels and millimetres: dgx_fonts.py
 # rewrites its files only when they change, so a stamp says when it ran
 FONTS := $(BUILD)/fonts
-$(FONTS)/made: main/fonts.needs main/touch_check.c main/board_jc4827w543.c main/board_computer.c $(DGX)/font2c/dgx_fonts.py
+$(FONTS)/made: main/fonts.needs main/touch_check.c main/board_jc4827w543.c main/board_amoled_1_32.c main/board_computer.c $(DGX)/font2c/dgx_fonts.py
 	@mkdir -p $(FONTS)
 	python3 $(DGX)/font2c/dgx_fonts.py build main/fonts.needs $(FONTS) --pixels 480 272 --mm 95 54
 	@touch $@

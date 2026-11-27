@@ -15,6 +15,7 @@
 
 const char board_name[] = "the computer, as a JC4827W543";
 const int  board_mm_w = 95, board_mm_h = 54;
+const bool board_round = false;
 
 /* the JC4827W543's pad (board_jc4827w543.c): the classic one's places, made smaller for its 54 mm */
 static const dgx_di_pad_item_t small_pad[] = {

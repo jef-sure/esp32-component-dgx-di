@@ -28,7 +28,7 @@ What it gives:
 - a driver of the Silead GSL3680, and any panel of ESP-IDF's `esp_lcd_touch`
   (GT911, FT5x06, CST816, XPT2046 and the rest).
 
-This is version 0.2.0. Its interfaces may still change.
+This is version 0.2.1. Its interfaces may still change.
 
 ## Contents
 
@@ -75,14 +75,14 @@ DGX-DI is an ESP-IDF component, published in the ESP Component Registry as
 `jef-sure/dgx-di`. Add it to a project:
 
 ```sh
-idf.py add-dependency "jef-sure/dgx-di^0.2.0"
+idf.py add-dependency "jef-sure/dgx-di^0.2.1"
 ```
 
 or put it into `main/idf_component.yml` yourself:
 
 ```yaml
 dependencies:
-  jef-sure/dgx-di: "^0.2.0"
+  jef-sure/dgx-di: "^0.2.1"
 ```
 
 It brings DGX along (`jef-sure/dgx` 0.12.0 or a later 0.12: the pad lies in
@@ -280,11 +280,23 @@ The panel lies under the display of 800x1280 (its own orientation) swapped, its 
 the calibration of 3 rounds: {.version = 1, .size = sizeof(dgx_di_calibration_t), .x_min = 0, .x_max = 1663, ...}
 ```
 
+On a round display the corners are not glass: call
+`dgx_di_calibrate_measure_round()` the same way. Its eight targets stand on
+a ring near the rim, 30 pixels in, the middles of the edges straight out
+from the middle and the corners on the diagonals, then the middle. On
+466x466 that is five places along each axis (30, 90, 233, 375, 435), and the
+calibration keeps a point at each.
+
 Or build [examples/touch_check](examples/touch_check) for the board: it
 runs this measure behind a page that tells what to do, then tries the
 gestures and the pad with the calibration, every step drawn on the display.
 A board is a file of it (`main/board_<name>.c`: the display, the panel, the
-display's millimetres) and a choice in its menuconfig.
+display's millimetres, whether it is round) and a choice in its menuconfig.
+On a round display it measures on the ring and centres each line of its
+text in the circle. With "Each page in the log as a picture" in its
+menuconfig, every page goes to the log as a snapshot of DGX, which DGX's
+`tools/dgx_snapshot.py` makes into PNGs: what the panel showed, seen
+without the board.
 
 Paste the last one into the program and give it to the pointer:
 
@@ -302,7 +314,7 @@ What it finds and keeps:
   display's, and which way, so a board never seen works without a guess;
 - **an affine** of least squares over all the targets, for a panel that is
   skewed, turned a little, stretched or shifted;
-- **up to three points along each axis** for what is left, such as an edge
+- **up to five points along each axis** for what is left, such as an edge
   that is pressed together;
 - **how to steady it**: near the glass a sensitive panel shows a finger
   before it is pressed, and loses a finger held now and then. The longest of
@@ -375,6 +387,11 @@ A touch tells one gesture, once, as it comes, the way a phone does:
   went down, but not by an edge, where it may still become a swipe from it.
 
 In millimetres they feel the same on a 2.8-inch display and a 10-inch one.
+A small display, under 40 mm across its smaller side (a watch's), is the
+exception: 9 and 15 mm would take most of its glass, so there the band of an
+edge is 0.15 of that side and the swipe 0.25 of it, 5.1 and 8.5 mm on a round
+display of 34 mm. `dgx_di_touch_band_tenths()` and
+`dgx_di_touch_travel_tenths()` tell what they are on the display given.
 The point of a press is where the panel first saw the finger: steadying takes
 a moment, and a finger that swipes from an edge is no longer at the edge by
 then.
@@ -887,7 +904,8 @@ and `idf.py build` in it.
 
 ## Boards it was tried on
 
-Each was calibrated by `dgx_di_calibrate_measure()`, three rounds. Then the
+Each was calibrated by `dgx_di_calibrate_measure()`, three rounds, the round
+one by `dgx_di_calibrate_measure_round()`. Then the
 gestures were tried by a script drawn on the display itself (the 4.3-inch's
 by [examples/touch_check](examples/touch_check), its pad the same way): every swipe from
 an edge, four plain swipes, a long press, two fingers at once, one held while
@@ -900,6 +918,7 @@ A, START, BACK, and a circle on the cross in one touch.
 | Guition JC8012P4A1C, 10.1" (ESP32-P4) | JD9365 800x1280, DSI | GSL3680 at 0x40 (SDA 7, SCL 8, reset 22, int 21), `dgx_di_gsl3680.h`, `--range 1664x896` | `DGX_DI_SWAP_XY \| DGX_DI_MIRROR_Y` | 18.1 px, 5.0 | 11 of 11 | 9 of 9 |
 | Guition JC1060P470, 7" (ESP32-P4) | JD9165 1024x600, DSI | GT911 at 0x5d (SDA 7, SCL 8; reset and int not needed), `esp_lcd_touch_gt911` | none | 10.1 px, 3.3 | 11 of 11 | 9 of 9 |
 | Guition JC4827W543, 4.3" (ESP32-S3) | NV3041A 480x272, QSPI | GT911 at 0x5d (SDA 8, SCL 4, reset 38, int 3: its address set at the reset), `esp_lcd_touch_gt911`, `.x_max = 480, .y_max = 272` | none | 4.4 px, 2.4 | 11 of 11 | 9 of 9, a pad of its own |
+| Waveshare ESP32-S3-Touch-AMOLED-1.32 (ESP32-S3), round | CO5300 466x466, QSPI | CST820 at 0x15 (SDA 47, SCL 48, reset 7, int 6), `esp_lcd_touch_cst816s` | `DGX_DI_MIRROR_X \| DGX_DI_MIRROR_Y` (turned by 180 degrees) | 13.8 px, 2.1 | 9 of 9 (one finger) | no |
 | CYD (ESP32-2432S028R), 2.8" (ESP32) | ILI9341 240x320, SPI | XPT2046 on its own SPI (SCK 25, MOSI 32, MISO 39, CS 33), `esp_lcd_touch_xpt2046`, its ADC values 0..4095 | `DGX_DI_MIRROR_X` | 15.6 px, 1.3 | 9 of 9 (one finger) | no |
 
 "Off" is how far the targets were taken from where they were meant, on
@@ -907,7 +926,10 @@ average, as the measure prints it. The displays measured 217 x 136 mm,
 154 x 86 mm and 58 x 43 mm, lying wide; the 4.3-inch is 95 x 54 mm by its
 panel's sheet. The 10-inch sensor does not report its
 last 36 pixels along the bottom of the display turned to 1280x800; the band of
-an edge (9 mm) covers that. The 4.3-inch's panel was measured on DGX 0.10; its
+an edge (9 mm) covers that. The round AMOLED, 33.5 mm across, was measured and
+tried by `examples/touch_check` on DGX 0.12.13, its band of an edge 5.1 mm and
+its swipe 8.5 mm; a trace of the finger then ran under it, at the rim too. The
+4.3-inch's panel was measured on DGX 0.10; its
 gestures and pad were tried on DGX 0.8, whose picture stood upside down there,
 and not yet on 0.10.
 
@@ -1025,10 +1047,11 @@ device began to see it); `since_ms`.
 | Function | What it does |
 | --- | --- |
 | `bool dgx_di_calibrate_measure(dgx_di_device_t *device, dgx_screen_t *screen, int rounds, dgx_di_calibration_t *calibration)` | Targets on the display, a finger on each, round after round; then the calibration of them all. `rounds = 0`: without end, logged. Blocks. |
-| `bool dgx_di_calibration_make(dgx_di_calibration_t *calibration, const dgx_di_device_t *device, int width, int height, const dgx_di_aim_t *aims, int count)` | A calibration from targets measured another way (`dgx_di_aim_t`: where meant on the display in its own orientation, where the device took it). `false`: fewer than 4, or all in a line. |
+| `bool dgx_di_calibrate_measure_round(dgx_di_device_t *device, dgx_screen_t *screen, int rounds, dgx_di_calibration_t *calibration)` | The same on a round display: eight targets on a ring near the rim, then the middle. |
+| `bool dgx_di_calibration_make(dgx_di_calibration_t *calibration, const dgx_di_device_t *device, int width, int height, const dgx_di_aim_t *aims, int count)` | A calibration from targets measured another way (`dgx_di_aim_t`: where meant on the display in its own orientation, where the device took it). `false`: fewer than 4, or all in a line. No points along an axis the targets stand at more than `DGX_DI_KNOTS` places of. |
 | `void dgx_di_calibration_steady(dgx_di_calibration_t *calibration, int blink_ms, int gap_ms)` | How to steady the panel from how it blinked: down after the longest blink and a little more, up after the longest gap and a little more, 30 ms at least. |
 | `int dgx_di_calibration_text(const dgx_di_calibration_t *calibration, char *text, size_t size)` | The calibration in words, one paragraph of English under 400 characters. As `snprintf`. |
-| `int dgx_di_calibration_code(const dgx_di_calibration_t *calibration, char *text, size_t size)` | The calibration as C, an initializer to paste (some 470 characters). As `snprintf`. |
+| `int dgx_di_calibration_code(const dgx_di_calibration_t *calibration, char *text, size_t size)` | The calibration as C, an initializer to paste (some 470 characters, 520 with five points along each axis). As `snprintf`. |
 
 `dgx_di_calibration_t`: `version` (`DGX_DI_CALIBRATION_VERSION`) and `size`;
 the device's range and the display's size it is for; `flags`; `affine` (x' =
@@ -1053,7 +1076,12 @@ tenths of a pixel); `rounds`.
 edge since the last look); `swipe` (`DGX_DI_SWIPE_UP`, `_DOWN`, `_LEFT`,
 `_RIGHT`). The thresholds: `DGX_DI_EDGE_BAND_MM` (9),
 `DGX_DI_SWIPE_TRAVEL_MM` (15), `DGX_DI_LONG_MS` (500),
-`DGX_DI_LONG_SLOP_MM` (3).
+`DGX_DI_LONG_SLOP_MM` (3); on a display under `DGX_DI_SMALL_MM` (40) across
+its smaller side the band and the swipe are 0.15 and 0.25 of that side.
+
+| Function | What it does |
+| --- | --- |
+| `int dgx_di_touch_band_tenths(const dgx_di_touch_t *touch)`, `int dgx_di_touch_travel_tenths(const dgx_di_touch_t *touch)` | The band of an edge and the travel of a swipe on the display given, in tenths of a millimetre; 0 when none is given. |
 
 ### The rectangles
 

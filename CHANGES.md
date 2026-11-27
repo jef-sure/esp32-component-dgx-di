@@ -1,5 +1,59 @@
 # Changes
 
+## 0.2.1 - 2026-11-27
+
+Round displays and small ones. Tried on the Waveshare
+ESP32-S3-Touch-AMOLED-1.32, a round AMOLED of 466x466, 33.5 mm across, with a
+CST820, by examples/touch_check on DGX 0.12.13: the panel lies turned by 180
+degrees, 13.8 pixels off without the calibration and 2.1 with it; a trace of
+the finger ran under it, at the rim too; 9 of 9 gestures (the panel sees one
+finger). Checked by the host tests; by a program of every part of DGX-DI
+built with ESP-IDF 5.5.5, 6.0.3 and 6.1 for the ESP32 and the ESP32-P4 and
+with 5.5.5 and 6.1 for the linux target; by examples/touch_check built with
+5.5.5, 6.0.3 and 6.1 for the ESP32-S3, its round board with 5.5.5 and 6.1,
+and with 6.1 for the linux target; with DGX 0.12.13 of the registry, all with
+no warning.
+
+Changes a program may see:
+
+- **`dgx_di_calibrate_measure_round()`**: the measure on a round display.
+  The targets of `dgx_di_calibrate_measure()` stand 48 pixels in from the
+  edges, and on a round display four of them are off the glass (on 466x466
+  the corners are 261 pixels from the middle, the glass's radius 233). Here
+  eight targets stand on a ring near the rim, the middles of the edges
+  straight out from the middle and the corners on the diagonals, then the
+  middle.
+- **`DGX_DI_KNOTS` is 5**, so `dgx_di_calibration_t` is 16 bytes larger:
+  the ring stands at five places along each axis, and a calibration keeps a
+  point at each. `DGX_DI_CALIBRATION_VERSION` is still 1. A calibration
+  pasted into a program (`.size = sizeof(dgx_di_calibration_t)`) is taken
+  as before. One kept in NVS as a blob has the old size, and
+  `dgx_di_pointer_calibrate()` refuses it: measure the board again.
+- **Gestures on a small display.** Under `DGX_DI_SMALL_MM` (40 mm) across
+  its smaller side, the band of an edge is 0.15 of that side and a swipe
+  0.25 of it, not 9 and 15 mm, which would take most of a watch's glass:
+  5.1 and 8.5 mm on 34 mm. From 40 mm on nothing changes.
+  `dgx_di_touch_band_tenths()` and `dgx_di_touch_travel_tenths()` tell what
+  they are on the display given.
+
+Other:
+
+- The measure warns when a round's calibration has no points along an axis.
+  `dgx_di_calibration_make()` says when it keeps none: along an axis the
+  targets stand at more than `DGX_DI_KNOTS` places of, or were not taken in
+  their order along. Before, `knots_x = 0` in the code was the only sign.
+  Five places along an axis were too many for 0.2.0, which kept up to
+  three.
+- examples/touch_check: the AMOLED-1.32 as a board of it, its calibration
+  measured there. On a round display it measures on the ring, centres each
+  line in the circle and keeps the text clear of the button in the middle;
+  after a calibration a trace of the finger, told under it or beside it by
+  two buttons; no pad where a board has no room for one. A swipe's arrow is
+  as long as the swipe the display needs and 3 mm more (it was shorter than
+  15 mm on a small glass). Its menuconfig can put each page in the log as a
+  snapshot of DGX. It takes `jef-sure/dgx` ^0.12.4, the first with the
+  CO5300.
+
 ## 0.2.0 - 2026-11-21
 
 On DGX 0.12.0, whose fonts are constants and whose calls that DGX 1.0 takes

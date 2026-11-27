@@ -1,0 +1,11 @@
+# The font of the check's text on a round display of 33.5 mm, the AMOLED-1.32: 2 mm high, so a sentence fits the
+# circle (fonts.needs has it 3.4 mm high on the others). Read by main/CMakeLists.txt (dgx_font_needs_file) when that
+# board is chosen, its pixels and millimetres given there. The letters of the check and of the boards' names.
+need check
+size 2mm
+postscript DejaVuSans
+text touch_check.c
+text board_jc4827w543.c
+text board_amoled_1_32.c
+text board_computer.c
+letters 0123456789

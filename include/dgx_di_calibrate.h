@@ -30,6 +30,15 @@ extern "C" {
  */
 bool dgx_di_calibrate_measure(dgx_di_device_t *device, dgx_screen_t *screen, int rounds, dgx_di_calibration_t *calibration);
 
+/*
+ * The same on a round display, whose corners are not glass: the eight targets on a ring round the middle of the circle
+ * of the display's smaller side, near its rim, their crosses inside it: the middles of the edges straight out from the
+ * middle, the corners on the diagonals (on 466x466 the ring's radius is 202: the middles of the edges at 30 and 435, the
+ * corners at 90 and 375). Five places along each axis, all kept as its points. In the same order as
+ * dgx_di_calibrate_measure, the ninth the middle.
+ */
+bool dgx_di_calibrate_measure_round(dgx_di_device_t *device, dgx_screen_t *screen, int rounds, dgx_di_calibration_t *calibration);
+
 #ifdef __cplusplus
 }
 #endif

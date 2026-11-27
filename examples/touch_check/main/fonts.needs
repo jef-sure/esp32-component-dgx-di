@@ -6,5 +6,6 @@ size 3.4mm
 postscript DejaVuSans
 text touch_check.c
 text board_jc4827w543.c
+text board_amoled_1_32.c
 text board_computer.c
 letters 0123456789

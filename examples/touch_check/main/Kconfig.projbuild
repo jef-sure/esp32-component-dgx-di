@@ -16,11 +16,27 @@ config TOUCH_CHECK_BOARD_JC4827W543
     select DGX_ENABLE_NV3041A
     select DGX_ENABLE_VSCREEN
 
+config TOUCH_CHECK_BOARD_AMOLED_1_32
+    bool "Waveshare ESP32-S3-Touch-AMOLED-1.32 (ESP32-S3): a round CO5300 466x466 on QSPI, CST820"
+    depends on !IDF_TARGET_LINUX
+    select DGX_ENABLE_SPI
+    select DGX_ENABLE_CO5300
+    select DGX_ENABLE_VSCREEN
+
 config TOUCH_CHECK_BOARD_COMPUTER
     bool "The computer (the linux target): a window of DGX as the JC4827W543's display, the mouse as a finger"
     depends on IDF_TARGET_LINUX
     select DGX_ENABLE_VSCREEN
 
 endchoice
+
+config TOUCH_CHECK_SNAPSHOTS
+    bool "Each page in the log as a picture"
+    default n
+    help
+        Each page of the check, once drawn, goes to the console as a snapshot of DGX (dgx_snapshot.h):
+        tools/dgx_snapshot.py of DGX makes PNGs of them off the log. Only on a display DGX can read (the
+        CO5300 of the AMOLED-1.32, a display on MIPI-DSI). A page of 466x466 is some 580 KB of text: give
+        the console a fast port (CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG), or each page waits for it.
 
 endmenu

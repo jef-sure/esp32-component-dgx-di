@@ -21,7 +21,7 @@ TOOLS := $(if $(shell command -v python3),check-layouts check-pad-layouts) $(if 
 # with SDL2 and a DGX whose window gives its mouse (0.10.10), the touch of a window of DGX on the computer
 HOST_TOUCH := $(if $(and $(shell command -v sdl2-config),$(shell grep -l dgx_host_screen_fingers $(DGX)/host/window/dgx_host_screen.h 2>/dev/null)),run-test_host_touch)
 
-all: run-test_pointer run-test_touch run-test_calibration run-test_rects run-test_pad run-test_keyboard $(HOST_TOUCH) $(TOOLS)
+all: run-test_pointer run-test_touch run-test_calibration run-test_rects run-test_pad run-test_keyboard run-test_esp_lcd_touch $(HOST_TOUCH) $(TOOLS)
 
 run-%: $(BUILD)/%
 	./$<
@@ -33,6 +33,12 @@ $(BUILD)/test_pointer: test_pointer.c check.h $(ROOT)/src/dgx_di_pointer.c $(ROO
 $(BUILD)/test_calibration: test_calibration.c check.h $(ROOT)/src/dgx_di_calibration.c $(ROOT)/src/dgx_di_pointer.c $(ROOT)/include/dgx_di.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ test_calibration.c $(ROOT)/src/dgx_di_calibration.c $(ROOT)/src/dgx_di_pointer.c -lm
+
+# the device of esp_lcd_touch over a made-up controller: esp_lcd_touch.h, esp_timer.h, esp_attr.h and driver/gpio.h of stubs/ (before
+# DGX's), the test's functions
+$(BUILD)/test_esp_lcd_touch: test_esp_lcd_touch.c check.h stubs/esp_lcd_touch.h stubs/esp_timer.h stubs/esp_attr.h stubs/driver/gpio.h $(ROOT)/include/dgx_di_esp_lcd_touch.h $(ROOT)/include/dgx_di.h
+	mkdir -p $(BUILD)
+	$(CC) -Istubs $(CFLAGS) -o $@ test_esp_lcd_touch.c
 
 $(BUILD)/test_touch: test_touch.c check.h $(ROOT)/src/dgx_di_touch.c $(ROOT)/include/dgx_di.h
 	mkdir -p $(BUILD)

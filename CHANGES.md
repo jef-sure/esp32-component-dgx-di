@@ -1,5 +1,33 @@
 # Changes
 
+## 0.2.2 - 2026-11-27
+
+A touch controller that has a new point only so many times a second. Tried
+on the Guition JC3248W535. Checked by the host tests, one of them over a
+made-up controller that reports as the AXS15231B does; by a program of every
+part of DGX-DI built with ESP-IDF 5.5.5, 6.0.3 and 6.1 for the ESP32 and the
+ESP32-P4, with a component of its own that names only DGX-DI and
+esp_lcd_touch and includes the adapter, and with 5.5.5 and 6.1 for the linux
+target; by examples/touch_check built with 5.5.5, 6.0.3 and 6.1 for the
+ESP32-S3, its round board with 5.5.5 and 6.1, and with 6.1 for the linux
+target; with DGX 0.12.13 of the registry, all with no warning.
+
+Changes a program may see:
+
+- **`dgx_di_esp_lcd_touch_reports()`**: a controller that has a new point
+  only so many times a second, and none for a read in between (the
+  AXS15231B, 60 times), is read at that pace: when its INT pin says a point
+  is ready, or without one no sooner than a period and 2 ms after the last
+  read; in between the last points again. Before, read every 10 ms, such a
+  panel showed a finger at three reads of five and a calibration never took
+  a press. On the Guition JC3248W535 (its AXS15231B through
+  `esp_lcd_axs15231b` 2.1.1~1, its INT on GPIO3), read by INT: a finger held
+  seen at every read, every 10, 20 and 34 ms, while drawing too; the
+  calibration took every press at once, 14.9 pixels off without it and 6.4
+  in its third round. The header of the adapter now includes `driver/gpio.h`,
+  `esp_attr.h` and `esp_timer.h`; DGX-DI requires `esp_driver_gpio` and
+  `esp_timer` publicly, so a component that includes it builds.
+
 ## 0.2.1 - 2026-11-27
 
 Round displays and small ones. Tried on the Waveshare

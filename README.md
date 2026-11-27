@@ -28,7 +28,7 @@ What it gives:
 - a driver of the Silead GSL3680, and any panel of ESP-IDF's `esp_lcd_touch`
   (GT911, FT5x06, CST816, XPT2046 and the rest).
 
-This is version 0.2.1. Its interfaces may still change.
+This is version 0.2.2. Its interfaces may still change.
 
 ## Contents
 
@@ -75,14 +75,14 @@ DGX-DI is an ESP-IDF component, published in the ESP Component Registry as
 `jef-sure/dgx-di`. Add it to a project:
 
 ```sh
-idf.py add-dependency "jef-sure/dgx-di^0.2.1"
+idf.py add-dependency "jef-sure/dgx-di^0.2.2"
 ```
 
 or put it into `main/idf_component.yml` yourself:
 
 ```yaml
 dependencies:
-  jef-sure/dgx-di: "^0.2.1"
+  jef-sure/dgx-di: "^0.2.2"
 ```
 
 It brings DGX along (`jef-sure/dgx` 0.12.0 or a later 0.12: the pad lies in
@@ -179,6 +179,16 @@ dgx_di_pointer_init(&pointer, &panel.device, 0, screen);
   `0..y_max-1`.
 - Leave the driver's own `swap_xy`, `mirror_x` and `mirror_y` off. The
   pointer does them, and a calibration finds them.
+- A controller that has a new point only so many times a second gives none
+  to a read in between, as if the finger were up: the AXS15231B, 60 times.
+  Read every 10 ms, it showed a finger at three reads of five, and the
+  calibration never took a press. Tell its pace after the init,
+  `dgx_di_esp_lcd_touch_reports(&panel, 60)`. With an INT pin in the
+  driver's config the panel is read when the INT says a point is ready (the
+  handler of that pin is this one's then); without one, no sooner than a
+  period and 2 ms after the last read. In between a read gives the points of
+  the last one, and up is told within some 25 ms. Most controllers keep their
+  last point for any read: leave them at 0.
 
 The header is all `static inline`, so DGX-DI does not depend on
 `esp_lcd_touch`. The program that includes it adds that component and the
@@ -1155,6 +1165,7 @@ a layout of the editor as a blob, a file or a C array.
 | Function | What it does |
 | --- | --- |
 | `void dgx_di_esp_lcd_touch_init(dgx_di_esp_lcd_touch_t *panel, esp_lcd_touch_handle_t handle, int fingers, bool numbered)` | `dgx_di_esp_lcd_touch.h`: a panel of `esp_lcd_touch` as a device, `&panel.device`. |
+| `bool dgx_di_esp_lcd_touch_reports(dgx_di_esp_lcd_touch_t *panel, int hz)` | Its controller has a new point `hz` times a second and none between: read at that pace, by its INT pin when the driver's config has one. 0: at any read. `false`: its INT could not be listened to, the pace alone then. |
 | `void dgx_di_host_touch_init(dgx_di_host_touch_t *mouse, const dgx_screen_t *screen)` | `dgx_di_host.h`, on the computer only: the mouse over the window of a screen of `dgx_host_screen_init()` as a device of one finger, `&mouse.device`, its range the glass. |
 | `bool dgx_di_gsl3680_init(dgx_di_gsl3680_t *touch, i2c_master_bus_handle_t bus, int reset_gpio, int int_gpio, int scl_hz, const uint8_t *firmware, size_t size)` | `dgx_di_gsl3680.h`: the chip reset, its firmware written in and started; the device is `&touch.device`. |
 

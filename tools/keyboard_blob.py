@@ -21,7 +21,8 @@ a key, 4 one key). keyH is the height of a key, unitW its width at most, gap bet
 edges of the band, radius of the corners; the band from backTop to backBottom. "font", if there, is the font the labels
 were made for in the editor, not in the blob (the program gives the keyboard its font): {"dgx": "DejaVuSansBook30"}, a
 font of DGX by the name of its function, or {"family": "DejaVu Sans", "style": "Book", "postscript": "DejaVuSans",
-"px": 30}, a face of a font file (fontconfig finds it: fc-list :postscriptname=DejaVuSans) at a size in pixels.
+"mm": 4.5, "bits": 4}, a face of a font file (fontconfig finds it: fc-list :postscriptname=DejaVuSans) at a size in
+millimetres ("px": in pixels, a layout of before 0.1.2), of 2 or 4 bits a pixel for soft edges (no "bits": of one).
 
 The blob (little-endian):
 

@@ -19,9 +19,10 @@ Bootstrap come from a CDN.
   or of a file at its size, its pixels lit or not as DGX's are. A key whose
   letters the font has not is marked red in its corner and told among the
   problems (the letters of a font of DGX are its glyphs; of a font file, its
-  table of characters). The font is saved with the layout: a font of DGX by
+  table of characters). The edges of a face are hard (1 bit a pixel) or soft
+  (2 or 4 bits), drawn here in as many levels as DGX draws them. The font is saved with the layout: a font of DGX by
   its name, a face of a file by its family, style and PostScript name at a
-  size in millimetres (pixels on the display shown as DGX counts them:
+  size in millimetres, with its `bits` if they are 2 or 4 (pixels on the display shown as DGX counts them:
   across, rounded), with what the program's CMakeLists says for it below
   (`dgx_di_keyboard_font(keys keys.json)`, DGX 0.7.2 and later).
 - **The layout.** Its sizes in millimetres: the height of a key, its width
@@ -80,7 +81,10 @@ the blob, and refuses a layout DGX-DI would not open.
 }
 ```
 
-The sizes are tenths of a millimetre. A key types a character (`char`;
+A font of the labels, if one is chosen, is `"font": {"family": "DejaVu Sans",
+"style": "Book", "postscript": "DejaVuSans", "mm": 5.4, "bits": 4}`; without
+`bits` its edges are hard. The sizes of the layout are tenths of a
+millimetre. A key types a character (`char`;
 `upper` with shift), does an action (`erase`, `done`, `cancel`, `shift`) or
 goes to a page (`page`, from 0); `label` is drawn on it instead, `width` is
 in quarters of a key (4 one key, the default). At most 4 pages, 5 rows a
@@ -94,10 +98,11 @@ page, 48 keys a page.
   boards, and `keyboard_blob.py` makes blobs of them and gives the same
   letters); fonts of DGX read of their C and drawn as DGX draws them: the
   bounds and pixels of strings and the labels of the Latin keyboard, key by
-  key, against `test/host/font_dump`; the names and letters of a TTF.
+  key, against `test/host/font_dump`, of 1, 2 and 4 bits; the names and
+  letters of a TTF.
   `make -C test/host` runs it (with the C that makes what it compares).
 - `test.html`, in a browser: the editor's actions on the layout it begins
   with, the workbench drawn meanwhile, the menu of templates, the fonts of
   the labels (a font of DGX, its keys of letters it has not marked, the
-  browser's own again, a face of the computer). The line on top says how it
-  went.
+  browser's own again, a face of the computer, soft edges and hard). The
+  line on top says how it went.

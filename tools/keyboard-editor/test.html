@@ -208,6 +208,26 @@ dgx_font_t* Tiny() {
             s.setFontMm(5.4);
             ok(s.layout.font.mm === 5.4 && s.layout.font.px === undefined && s.labelFont.px === 36, 'a face of a file made larger, in millimetres: ' + s.labelFont.px + ' px');
             ok(/"font": \{"family": "DejaVu Sans", "style": "Book", "postscript": "DejaVuSans", "mm": 5\.4\}/.test(L.toJson(s.layout)), 'written with its millimetres');
+            // soft edges: of 4 bits, in the file and on the canvas (colors between the key's and the label's); of one again
+            const between = () => { // inside the rounded sides of the second key: the first is framed, chosen
+                const p = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data, seen = new Set(), k = s.keys[1], r = s.band.radius;
+                const rgb = name => { const v = parseInt(L.hex565(L.rgb565(s.layout.theme[name])).slice(1), 16); return [v >> 16, v >> 8 & 255, v & 255]; };
+                const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 2); // (a browser may be a level off in a plain fill)
+                for (let y = k.y + r; y < k.y + k.h - r; ++y) for (let x = k.x + r; x < k.x + k.w - r; ++x) {
+                    const c = [...p.slice(4 * (y * canvas.width + x), 4 * (y * canvas.width + x) + 3)];
+                    if (!near(c, rgb('key')) && !near(c, rgb('label'))) seen.add(c.join());
+                }
+                return seen.size;
+            };
+            await Vue.nextTick();
+            const hard = between();
+            s.setFontBits(4);
+            await Vue.nextTick();
+            ok(s.labelFont.bits === 4 && /"mm": 5\.4, "bits": 4\}/.test(L.toJson(s.layout)), 'soft edges written with the font');
+            ok(hard === 0 && between() > 3, 'soft edges drawn: ' + between() + ' colors between the key\'s and the label\'s, ' + hard + ' with hard ones');
+            ok([...document.querySelectorAll('.kb-props select')].some(e => e.value === '4' && /soft/.test(e.textContent)), 'soft edges shown among the properties');
+            s.setFontBits(1);
+            ok(s.layout.font.bits === undefined && s.labelFont.bits === 1, 'hard edges again');
             await s.restoreFont();
             await Vue.nextTick();
             ok(s.labelFont.kind === 'system' || /not on this computer/.test(s.message), 'a face of the computer by its PostScript name: ' + s.labelFont.kind);

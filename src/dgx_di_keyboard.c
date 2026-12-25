@@ -4,6 +4,9 @@
 
 #include "dgx_draw.h"
 #include "dgx_font.h"
+#include "esp_log.h"
+
+static const char *TAG = "dgx_di_keyboard";
 
 /*
  * The blob is that of tools/keyboard_blob.py (its format is told there), read where it lies, byte by byte: little-endian
@@ -248,28 +251,37 @@ static bool meets(const canvas_t *c, int left, int top, int right, int bottom)
     return left <= c->right && c->left <= right && top <= c->bottom && c->top <= bottom;
 }
 
+/* what is written on a key, with shift or without: its label, else its character (into text); NULL: a sign, or the space bar */
+static const char *written(const layout_key_t *key, bool shift, char text[5])
+{
+    if (key->label) return key->label;
+    if (special(key->code) || key->code == ' ') return NULL;
+    utf8(shift && key->upper ? key->upper : key->code, text);
+    return text;
+}
+
 /*
- * Key k drawn on the canvas, pressed or not, its label's baseline that far from its top: only when it meets the canvas,
- * the label only when its box does (widened by its height each way: a letter may reach past the advances).
+ * Key k drawn on the canvas, pressed or not: only when it meets the canvas, the label only when its box does (widened
+ * by its height each way: a letter may reach past the advances). The label's soft edges, of a font of 2 or 4 bits, are
+ * mixed with the color of the key, so they are soft on a display that cannot be read too; a font of one bit has none.
  */
-static void draw_key(const dgx_di_keyboard_t *kb, const canvas_t *c, int k, bool pressed, int baseline)
+static void draw_key(const dgx_di_keyboard_t *kb, const canvas_t *c, int k, bool pressed)
 {
     const dgx_di_rect_t *r   = &kb->keys[k];
     const layout_key_t   key = key_of(kb, kb->page, k);
     char                 text[5];
-    const char          *label = key.label;
+    const char          *label = written(&key, kb->shift, text);
     int                  top = 0, height = 0, width = 0;
-    if (!label && !special(key.code) && key.code != ' ') utf8(kb->shift && key.upper ? key.upper : key.code, text), label = text;
+    /* shift on: as a key of characters, the way back */
+    const bool               plain    = !special(key.code) || (key.code == DGX_DI_KEY_SHIFT && kb->shift);
+    const uint16_t           back     = kb->color[pressed ? DGX_DI_KEYBOARD_PRESSED : plain ? DGX_DI_KEYBOARD_KEY : DGX_DI_KEYBOARD_SPECIAL];
     const bool               lettered = label && kb->font;
-    const dgx_font_context_t letters  = {.scr = c->s, .font = kb->font, .color = kb->color[DGX_DI_KEYBOARD_LABEL]};
+    const dgx_font_context_t letters  = {.scr = c->s, .font = kb->font, .color = kb->color[DGX_DI_KEYBOARD_LABEL], .bg = back, .flags = DGX_FONT_BG};
     if (lettered) width = dgx_font_bounds(&letters, label, &top, &height);
-    const int lx = r->x + r->w / 2 - width / 2, ly = r->y + baseline; /* where the label starts, its baseline */
+    const int lx = r->x + r->w / 2 - width / 2, ly = r->y + kb->baseline; /* where the label starts, its baseline */
     const bool key_in = meets(c, r->x, r->y, r->x + r->w - 1, r->y + r->h - 1);
     const bool label_in = lettered && meets(c, lx - height, ly + top - height, lx + width + height, ly + top + 2 * height);
     if (!key_in && !label_in) return;
-    /* shift on: as a key of characters, the way back */
-    const bool     plain = !special(key.code) || (key.code == DGX_DI_KEY_SHIFT && kb->shift);
-    const uint16_t back  = kb->color[pressed ? DGX_DI_KEYBOARD_PRESSED : plain ? DGX_DI_KEYBOARD_KEY : DGX_DI_KEYBOARD_SPECIAL];
     rounded(c->s, r->x - c->ox, r->y - c->oy, r->w, r->h, kb->radius, back);
     if (lettered) {
         if (label_in) dgx_font_draw(&letters, lx - c->ox, ly - c->oy, label);
@@ -277,13 +289,47 @@ static void draw_key(const dgx_di_keyboard_t *kb, const canvas_t *c, int k, bool
         sign(c->s, key.code, r->x + r->w / 2 - c->ox, r->y + r->h / 2 - c->oy, r->h, kb->color[DGX_DI_KEYBOARD_LABEL]);
 }
 
-/* the baseline of the labels from the top of a key: a capital in its middle */
-static int baseline(const dgx_di_keyboard_t *kb)
+/*
+ * The labels seen through as the keyboard opens, of every page, with shift and without. The baseline from the top of a
+ * key: a capital H in its middle, or, of a font made with the letters of the labels alone and no H among them, the
+ * tallest label from the baseline up. The letters the font has not are told in the log, each once: DGX draws nothing of
+ * them, and the key would be empty without a word.
+ */
+static void measure(dgx_di_keyboard_t *kb)
 {
+    kb->baseline = (int16_t)(kb->key_h / 2);
+    if (!kb->font) return;
     const dgx_font_context_t letters = {.font = kb->font};
-    int                      top = 0, height = 0;
-    if (kb->font) dgx_font_bounds(&letters, "H", &top, &height);
-    return kb->key_h / 2 - top - height / 2;
+    int                      top = 0, height = 0, highest = 0;
+    char                     lacking[64] = ""; /* as many as fit */
+    bool                     more = false;
+    dgx_font_bounds(&letters, "H", &top, &height);
+    for (int p = 0; p < kb->pages; ++p) {
+        int keys = 0;
+        for (int r = 0; r < kb->rows_of[p]; ++r) keys += kb->row[p][r];
+        for (int k = 0; k < 2 * keys; ++k) {
+            const layout_key_t key = key_of(kb, p, k / 2);
+            char               text[5];
+            const char        *label = written(&key, k & 1, text);
+            if (!label) continue;
+            int label_top = 0, label_height = 0;
+            dgx_font_bounds(&letters, label, &label_top, &label_height);
+            if (label_top < highest) highest = label_top;
+            for (size_t at = 0; label[at];) {
+                const uint32_t code = dgx_utf8_next(label, &at);
+                char           one[5];
+                if (!code) break;
+                if (code == ' ' || dgx_font_glyph(kb->font, code, NULL)) continue;
+                utf8(code, one);
+                if (strstr(lacking, one)) continue;
+                if (strlen(lacking) + strlen(one) < sizeof lacking) strcat(lacking, one);
+                else more = true;
+            }
+        }
+    }
+    if (!height) top = highest, height = -highest;
+    kb->baseline = (int16_t)(kb->key_h / 2 - top - height / 2);
+    if (lacking[0]) ESP_LOGW(TAG, "the font of the labels has no %s%s: their keys are drawn without them", lacking, more ? " and more" : "");
 }
 
 /* the band and its keys, each as drawn[] has it, on the canvas in one batch: only its rows and keys that meet it */
@@ -297,8 +343,7 @@ static void paint(const dgx_di_keyboard_t *kb, const canvas_t *c)
         const int first = c->top > kb->y ? c->top - kb->y : 0, end = c->bottom - kb->y + 1 < kb->h ? c->bottom - kb->y + 1 : kb->h;
         for (int i = first; i < end; ++i) dgx_fill_rectangle(c->s, kb->x - c->ox, kb->y + i - c->oy, kb->w, 1, mix(top, bottom, i, kb->h > 1 ? kb->h - 1 : 1));
     }
-    const int b = baseline(kb);
-    for (int k = 0; k < kb->count; ++k) draw_key(kb, c, k, kb->drawn[k], b);
+    for (int k = 0; k < kb->count; ++k) draw_key(kb, c, k, kb->drawn[k]);
     dgx_screen_batch_end(c->s);
 }
 
@@ -326,6 +371,7 @@ bool dgx_di_keyboard_open(dgx_di_keyboard_t *kb, dgx_screen_t *display, int widt
     kb->display = display, kb->font = font;
     if (!place(kb, width_mm, height_mm, field)) return false;
     kb->open = true;
+    measure(kb);
     lay(kb, 0);
     dgx_di_keyboard_draw(kb);
     return true;
@@ -382,13 +428,12 @@ int dgx_di_keyboard_take(dgx_di_keyboard_t *kb, dgx_di_pointer_t *p, uint32_t no
         if (all) dgx_di_keyboard_draw(kb);
         else {
             /* the keys that changed, in one batch */
-            const int      b = baseline(kb);
             const canvas_t c = canvas_of(kb->display, 0, 0);
             dgx_screen_batch_begin(kb->display);
             for (int k = 0; k < kb->count; ++k) {
                 const uint8_t f       = kb->keys[k].flags;
                 const bool    pressed = (f & DGX_DI_RECT_HELD) && (f & DGX_DI_RECT_INSIDE);
-                if (pressed != (bool)kb->drawn[k]) draw_key(kb, &c, k, pressed, b), kb->drawn[k] = pressed;
+                if (pressed != (bool)kb->drawn[k]) draw_key(kb, &c, k, pressed), kb->drawn[k] = pressed;
             }
             dgx_screen_batch_end(kb->display);
         }

@@ -3,8 +3,8 @@
 #     dgx_di_keyboard_font(<need> <layout.json> [FILE <font.c>])
 #
 # The font of a keyboard layout's labels, asked of DGX's font needs (dgx_font_need, DGX 0.7.2 and later): the face and
-# the size the keyboard editor saved in the layout's "font" (a face by its PostScript name and millimetres, or a font of
-# DGX by its name), with the letters the labels show; FILE: a font of the program's own instead, its letters checked.
+# the size the keyboard editor saved in the layout's "font" (a face by its PostScript name and millimetres, of 2 or 4 bits
+# a pixel for soft edges if it says so, or a font of DGX by its name), with the letters the labels show; FILE: a font of the program's own instead, its letters checked.
 # The program gives the keyboard &dgx_font_<need> of dgx_fonts.h. Paths are from the CMakeLists it is written in; an
 # edited layout configures the project again.
 
@@ -108,5 +108,15 @@ function(dgx_di_keyboard_font need layout)
         endif()
         set(size "${px}px")
     endif()
-    dgx_font_need(${need} SIZE ${size} POSTSCRIPT ${postscript} TEXTS "${file}")
+    set(depth "")
+    string(JSON bits ERROR_VARIABLE error GET "${json}" font bits)
+    if(NOT error)
+        if(NOT "${bits}" MATCHES "^[124]$")
+            message(FATAL_ERROR "dgx_di_keyboard_font(${need}): the font of ${path} is of 1, 2 or 4 bits a pixel, not ${bits}")
+        endif()
+        if(NOT bits EQUAL 1)
+            set(depth BITS ${bits})
+        endif()
+    endif()
+    dgx_font_need(${need} SIZE ${size} POSTSCRIPT ${postscript} ${depth} TEXTS "${file}")
 endfunction()

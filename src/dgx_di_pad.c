@@ -567,7 +567,7 @@ bool dgx_di_pad_show(dgx_di_pad_t *pad, dgx_screen_t *display, uint8_t alpha)
 {
     uint16_t lut[256] = {0};
     for (int i = 1; i < pad->colors; ++i) lut[i] = pad->palette[i];
-    if (!pad->layer || !dgx_overlay_set(display, pad->layer, 0, 0, lut, alpha)) return false;
+    if (!pad->layer || dgx_overlay_set(display, pad->layer, 0, 0, lut, alpha) != ESP_OK) return false;
     pad->alpha = alpha;
     return true;
 }

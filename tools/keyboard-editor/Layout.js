@@ -136,6 +136,7 @@ const KeyboardLayout = (() => {
         if (font && !font.dgx && !font.postscript) warning('the font of the labels has no PostScript name: the build does not find its face');
         if (font && font.mm && display && Math.abs(display.width / display.widthMm - display.height / display.heightMm) > 0.05 * display.width / display.widthMm)
             warning(`the display's pixels and millimetres disagree by more than 5 %: DGX does not make a font of millimetres for it`);
+        if (font && !font.dgx && font.bits !== undefined && ![1, 2, 4].includes(font.bits)) warning(`the font of the labels: 1, 2 or 4 bits a pixel, not ${font.bits}`);
         if (display && !out.some(o => o.level === 'error') && !place(layout, display)) error(`it does not fit the display of ${display.width}x${display.height}`);
         return out;
     }
@@ -149,10 +150,11 @@ const KeyboardLayout = (() => {
     }
     const inline = value => '{' + Object.entries(value).map(([n, v]) => JSON.stringify(n) + ': ' + JSON.stringify(v)).join(', ') + '}';
     // the font the labels are made for, its fields in the order of the format: a font of DGX by its name, or a face of a
-    // font file (as fontconfig names it) at a size in millimetres (a layout of before: in pixels)
+    // font file (as fontconfig names it) at a size in millimetres (a layout of before: in pixels), of 2 or 4 bits a pixel
+    // for soft edges, or of one
     function cleanFont(font) {
         const out = {};
-        for (const name of ['dgx', 'family', 'style', 'postscript', 'mm', 'px']) if (font[name] !== undefined && font[name] !== '') out[name] = font[name];
+        for (const name of ['dgx', 'family', 'style', 'postscript', 'mm', 'px', 'bits']) if (font[name] !== undefined && font[name] !== '' && !(name === 'bits' && font[name] === 1)) out[name] = font[name];
         return out;
     }
     // millimetres as pixels of a display, as DGX's font needs count them: across, rounded half to even (Python's round)

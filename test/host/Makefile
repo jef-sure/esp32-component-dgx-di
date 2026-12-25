@@ -18,8 +18,8 @@ TOOLS := $(if $(shell command -v python3),check-layouts check-pad-layouts) $(if 
 	$(if $(and $(shell command -v python3),$(shell command -v node)),check-templates) \
 	$(if $(and $(shell command -v python3),$(shell command -v node),$(shell command -v cmake)),check-keyboard-font)
 
-# with SDL2 and a DGX whose window gives its mouse (0.10.10), the touch of a window of DGX on the computer
-HOST_TOUCH := $(if $(and $(shell command -v sdl2-config),$(shell grep -l dgx_host_screen_fingers $(DGX)/host/window/dgx_host_screen.h 2>/dev/null)),run-test_host_touch)
+# with SDL2 and a DGX whose window gives its mouse (dgx_host_input.h), the touch of a window of DGX on the computer
+HOST_TOUCH := $(if $(and $(shell command -v sdl2-config),$(shell grep -l dgx_host_screen_fingers $(DGX)/host/window/dgx_host_input.h 2>/dev/null)),run-test_host_touch)
 
 all: run-test_pointer run-test_touch run-test_calibration run-test_rects run-test_pad run-test_keyboard run-test_esp_lcd_touch $(HOST_TOUCH) $(TOOLS)
 
@@ -65,10 +65,13 @@ $(BUILD)/test_host_touch: test_host_touch.c check.h $(ROOT)/src/dgx_di_pointer.c
 
 KEYBOARD := $(ROOT)/src/dgx_di_keyboard.c $(ROOT)/src/dgx_di_keyboard_layouts.c $(ROOT)/src/dgx_di_rects.c $(ROOT)/src/dgx_di_pointer.c
 
+# fonts of soft edges, 4 and 2 bits a pixel, made by font2c of DGX (font2c -n LabelsSoft4 -b 4 -f <letters> DejaVuSans.ttf 24)
+SOFT_FONTS := fonts/LabelsSoft4.c fonts/DigitsSoft2.c
+
 # its mirror drawn with labels in one of DGX's fonts
-$(BUILD)/test_keyboard: test_keyboard.c check.h $(KEYBOARD) $(ROOT)/include/dgx_di.h $(ROOT)/include/dgx_di_keyboard.h
+$(BUILD)/test_keyboard: test_keyboard.c check.h $(KEYBOARD) $(SOFT_FONTS) $(ROOT)/include/dgx_di.h $(ROOT)/include/dgx_di_keyboard.h
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(DGX_FLAGS) -o $@ test_keyboard.c $(KEYBOARD) $(DGX)/src/fonts/DejaVuSansBook32.c $(DGX_SRCS) -lm
+	$(CC) $(CFLAGS) $(DGX_FLAGS) -o $@ test_keyboard.c $(KEYBOARD) $(SOFT_FONTS) $(DGX)/src/fonts/DejaVuSansBook32.c $(DGX_SRCS) -lm
 
 # includes the keyboard's source (its lay() of each page): the rest of it only
 $(BUILD)/keyboard_dump: keyboard_dump.c $(KEYBOARD) $(ROOT)/include/dgx_di_keyboard.h
@@ -82,15 +85,15 @@ check-layouts:
 
 # text drawn by DGX in some of its own fonts, and the Latin keyboard's labels in one: the editor's labels compared
 DGX_FONTS := $(addprefix $(DGX)/src/fonts/, LiberationSansRegular12.c TerminusTTFMedium12.c DejaVuSansBook32.c)
-$(BUILD)/font_dump: font_dump.c $(KEYBOARD) $(ROOT)/include/dgx_di_keyboard.h
+$(BUILD)/font_dump: font_dump.c $(KEYBOARD) $(SOFT_FONTS) $(ROOT)/include/dgx_di_keyboard.h
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(DGX_FLAGS) -o $@ font_dump.c $(KEYBOARD) $(DGX_FONTS) $(DGX_SRCS) -lm
+	$(CC) $(CFLAGS) $(DGX_FLAGS) -o $@ font_dump.c $(KEYBOARD) $(SOFT_FONTS) $(DGX_FONTS) $(DGX_SRCS) -lm
 
 check-keyboard-js: $(BUILD)/keyboard_dump $(BUILD)/font_dump
 	./$(BUILD)/keyboard_dump > $(BUILD)/keyboard-geometry.json
 	./$(BUILD)/font_dump > $(BUILD)/font-dump.json
 	mkdir -p $(BUILD)/keyboard-templates
-	node $(ROOT)/tools/keyboard-editor/test.js $(BUILD)/keyboard-geometry.json $(BUILD)/keyboard-templates $(BUILD)/font-dump.json $(DGX)/src/fonts
+	node $(ROOT)/tools/keyboard-editor/test.js $(BUILD)/keyboard-geometry.json $(BUILD)/keyboard-templates $(BUILD)/font-dump.json $(DGX)/src/fonts fonts
 
 check-pad-layouts:
 	mkdir -p $(BUILD)

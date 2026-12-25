@@ -4,11 +4,13 @@
  * again and again when held; shift for one character; pages; several fingers over one another; the fingers on the band claimed, the others
  * not; the band at the top when the field is under it; the queue of what is typed; blobs not of the format refused;
  * the band drawn, a key pressed drawn so and its neighbours not, the signs drawn without a font; the mirror of it drawn
- * on other screens, whole and in strips, the same as the display.
+ * on other screens, whole and in strips, the same as the display; labels of soft edges on a display that cannot be read;
+ * labels of a font with no H; the letters a font has not told.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "check.h"
 #include "dgx_di.h"
@@ -17,6 +19,8 @@
 #include "dgx_font.h"
 #include "dgx_vscreen.h"
 #include "fonts/DejaVuSansBook32.h"
+
+extern const dgx_font_t LabelsSoft4, DigitsSoft2; /* fonts/: of 4 bits a pixel; of 2, the digits alone */
 
 typedef struct {
     dgx_di_device_t device;
@@ -138,6 +142,32 @@ static int mirror_differs(dgx_screen_t *display, int tw, int th)
     CHECK(!memcmp(&before, &kb, sizeof kb));
     dgx_screen_destroy(&whole), dgx_screen_destroy(&tiles), dgx_screen_destroy(&tile);
     return differ;
+}
+
+/* the keyboard opened, what it logs meanwhile */
+static const char *told(dgx_screen_t *display, const uint8_t *layout, size_t size, const dgx_font_t *font)
+{
+    static char said[1024];
+    FILE       *log = tmpfile();
+    const int   err = dup(2);
+    fflush(stderr), dup2(fileno(log), 2);
+    const bool open = dgx_di_keyboard_open(&kb, display, MM_W, MM_H, layout, size, font, NULL);
+    fflush(stderr), dup2(err, 2), close(err);
+    rewind(log);
+    said[fread(said, 1, sizeof said - 1, log)] = 0;
+    fclose(log);
+    CHECK(open);
+    return said;
+}
+
+/* the rows of key k that have a pixel of its label's color, the first and the last */
+static void ink_rows(dgx_screen_t *display, int k, int *first, int *last)
+{
+    const dgx_di_rect_t *r = &kb.keys[k];
+    *first = -1, *last = -1;
+    for (int y = r->y; y < r->y + r->h; ++y)
+        for (int x = r->x; x < r->x + r->w; ++x)
+            if (pixel(display, x, y) == kb.color[DGX_DI_KEYBOARD_LABEL]) *first = *first < 0 ? y : *first, *last = y;
 }
 
 int main(void)
@@ -300,6 +330,64 @@ int main(void)
             for (int x = 0; x < 64; ++x) changed += pixel(off, x, y) != UNDER || pixel(eight, x, y) != 7;
         CHECK(changed == 0);
         dgx_screen_destroy(&off), dgx_screen_destroy(&eight);
+    }
+
+    /*
+     * soft labels on a display that cannot be read (one behind a bus: no get_pixel): the same pixels as on one that can,
+     * their edges mixed with the key's own color, a plain key's and a pressed one's
+     */
+    {
+        dgx_screen_t *bus = dgx_vscreen_init(W, H, 16, DgxScreenRGB);
+        __typeof__(bus->get_pixel) const get_pixel = bus->get_pixel;
+        fill(display, 0), fill(bus, 0);
+        bus->get_pixel = NULL;
+        CHECK(dgx_di_keyboard_open(&kb, bus, MM_W, MM_H, dgx_di_keyboard_latin, dgx_di_keyboard_latin_size, &LabelsSoft4, NULL));
+        one(mid_x(3), mid_y(3));
+        bus->get_pixel = get_pixel;
+        const uint16_t mid4 = pixel(bus, kb.keys[3].x + 3, mid_y(3));
+        CHECK(kb.drawn[3] && mid4 == pressed);
+        int edges = 0, edges3 = 0;
+        for (int k = 3; k < 5; ++k)
+            for (int y = kb.keys[k].y + kb.radius; y < kb.keys[k].y + kb.keys[k].h - kb.radius; ++y)
+                for (int x = kb.keys[k].x; x < kb.keys[k].x + kb.keys[k].w; ++x) {
+                    const unsigned c = pixel(bus, x, y);
+                    if (c != label && c != (k == 3 ? pressed : plain)) ++edges, edges3 += k == 3;
+                }
+        CHECK(edges3 > 10 && edges > edges3 + 10);
+        CHECK(dgx_di_keyboard_open(&kb, display, MM_W, MM_H, dgx_di_keyboard_latin, dgx_di_keyboard_latin_size, &LabelsSoft4, NULL));
+        none(), one(mid_x(3), mid_y(3));
+        int differ = 0;
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) differ += pixel(display, x, y) != pixel(bus, x, y);
+        CHECK(differ == 0);
+        CHECK(mirror_differs(display, 333, 7) == 0);
+        none();
+        dgx_screen_destroy(&bus);
+    }
+
+    /* a font with no H, the digits alone: they stand in the middle of their keys all the same; with H as they stood */
+    {
+        int first, last;
+        fill(display, 0);
+        CHECK(!strcmp(told(display, dgx_di_keyboard_digits, dgx_di_keyboard_digits_size, &DigitsSoft2), "")); /* it has every letter */
+        for (int k = 0; k < 9; ++k) {
+            ink_rows(display, k, &first, &last);
+            CHECK(first > 0 && abs(first + last - (2 * kb.keys[k].y + kb.keys[k].h - 1)) <= 3);
+        }
+        fill(display, 0);
+        CHECK(dgx_di_keyboard_open(&kb, display, MM_W, MM_H, dgx_di_keyboard_digits, dgx_di_keyboard_digits_size, &DejaVuSansBook32, NULL));
+        ink_rows(display, 0, &first, &last);
+        CHECK(first == 300 && last == 322); /* H of 23 rows above the baseline, key_h / 2 - top - 23 / 2 from the key's top */
+    }
+
+    /* the letters of the labels a font has not: told once at the opening, each once, of every page and with shift */
+    {
+        const char *said = told(display, dgx_di_keyboard_latin, dgx_di_keyboard_latin_size, &DigitsSoft2);
+        CHECK(strstr(said, "W ") && strstr(said, "qQwW") && strstr(said, "'") && !strchr(said, '5'));
+        const char *q = strchr(said, 'q');
+        CHECK(q && !strchr(q + 1, 'q'));
+        CHECK(!strcmp(told(display, dgx_di_keyboard_latin, dgx_di_keyboard_latin_size, &DejaVuSansBook32), ""));
+        CHECK(!strcmp(told(display, dgx_di_keyboard_latin, dgx_di_keyboard_latin_size, NULL), "")); /* no font: the signs only, as asked */
     }
 
     /* blobs not of the format: refused, nothing open */

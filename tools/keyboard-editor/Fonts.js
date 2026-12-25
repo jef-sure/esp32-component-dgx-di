@@ -1,48 +1,56 @@
 // The fonts of the labels as the editor shows them: the browser's own (the default), a font of the computer (Chrome and
 // Edge list them by queryLocalFonts, once allowed), a font file (TTF, OTF, a collection), or a font of DGX (the C that
 // DGX's font2c writes, or the JSON of DGX-GE's dgx_ge_font.py), drawn pixel for pixel as DGX draws it: font.c of DGX,
-// dgx_font_glyph, dgx_font_bounds and dgx_font_draw, step for step. Of a font file the tables name and cmap are read:
+// dgx_font_glyph, dgx_font_bounds and dgx_font_draw, step for step, its soft edges over a paper too. Of a font file the tables name and cmap are read:
 // the names its file is found by again for the build (fontconfig), and the letters it has.
 const KeyboardFonts = (() => {
     // --- a font of DGX: {name, size (its y_advance), glyphs: code point → {w, h, xAdvance, xOffset, yOffset, bits},
-    // missingAdvance (a code point it has no glyph of advances by the first glyph of the font)}
+    // depth (the bits a pixel: 1, or 2 or 4 of soft edges; bits has the level of each pixel), missingAdvance (a code point it has no glyph of advances by the first glyph of the font)}
+
+    // how many bits a pixel each model of bitmaps has
+    const Depths = { DGX_FONT_BITMAP_LINES: 1, DGX_FONT_BITMAP_STREAM: 1, DGX_FONT_BITMAP_DEPTH2: 2, DGX_FONT_BITMAP_DEPTH4: 4 };
+    // the alpha of each level of soft edges: soft_alpha2 and soft_alpha4 of font.c
+    const SoftAlpha = { 2: [0, 120, 193, 255], 4: [0, 39, 64, 84, 102, 120, 136, 151, 165, 179, 193, 206, 219, 231, 243, 255] };
 
     const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
-    // the C of font2c: its bitmaps, glyphs, ranges and the fields of the font, a constant (DGX 0.12) or what a function
-    // gives (before)
+    // the C of font2c: its bitmaps, glyphs, ranges and the fields of the font. A glyph and a range have offsets, into the
+    // bitmaps and the glyphs (DGX 0.12.1), or pointers (before); the font is a constant (DGX 0.12) or what a function gives
+    // (before); font2c -n writes the name of the font before those of its arrays
     function fromC(text) {
         const bitmaps = /bitmaps\[\]\s*=\s*\{([\s\S]*?)\};/.exec(text);
         if (!bitmaps) throw new Error('no bitmaps[]: not a font of font2c');
         const bytes = Uint8Array.from(stripComments(bitmaps[1]).match(/0x[0-9a-fA-F]+/g) || [], h => parseInt(h, 16));
-        const glyphs = /glyph_t\s+glyphs\[\]\s*=\s*\{([\s\S]*?)\};/.exec(text);
+        const glyphs = /glyph_t\s+\w*glyphs\[\]\s*=\s*\{([\s\S]*?)\};/.exec(text);
         if (!glyphs) throw new Error('no glyphs[]: not a font of font2c');
-        const list = [...stripComments(glyphs[1]).matchAll(/\{\s*\{\s*(?:\.bitmap\s*=\s*)?bitmaps\s*\+\s*(\d+)\s*\}\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\}/g)]
-            .map(m => m.slice(1).map(Number));
-        const ranges = /glyph_array_t\s+glyph_ranges\[\]\s*=\s*\{([\s\S]*?)\};/.exec(text);
+        const list = [...stripComments(glyphs[1]).matchAll(/\{\s*(?:\{\s*(?:\.bitmap\s*=\s*)?\w*bitmaps\s*\+\s*(\d+)\s*\}|(\d+))\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*(?:,\s*\d+\s*)?\}/g)]
+            .map(m => [m[1] || m[2], ...m.slice(3)].map(Number));
+        const ranges = /glyph_array_t\s+\w*glyph_ranges\[\]\s*=\s*\{([\s\S]*?)\};/.exec(text);
         if (!ranges) throw new Error('no glyph_ranges[]: not a font of font2c');
-        const spans = [...stripComments(ranges[1]).matchAll(/\{\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*glyphs\s*\+\s*(\d+)\s*\}/g)]
-            .map(m => [Number(m[1]), Number(m[2]), Number(m[3])]);
+        const spans = [...stripComments(ranges[1]).matchAll(/\{\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*(?:\w*glyphs\s*\+\s*)?(\d+)\s*\}/g)]
+            .map(m => [Number(m[1]), Number(m[2]), Number(m[3])]).filter(([, number]) => number); // the last one, of none, ends them
+        if (!list.length || !spans.length) throw new Error('its glyphs are not written as font2c of DGX writes them');
         const head = /const\s+dgx_font_t\s+(\w+)\s*=\s*\{/.exec(text) || /dgx_font_t\s*\*\s*(\w+)\s*\(/.exec(text);
         if (!head) throw new Error('no font: neither a constant nor a function giving it');
         const tail = text.slice(head.index), field = (...names) => names.map(n => (new RegExp(`\\.${n}\\s*=\\s*([-\\w.]+)`).exec(tail) || [])[1]).find(v => v !== undefined);
         const type = field('f_type') || 'DGX_FONT_BITMAP_LINES';
-        if (type !== 'DGX_FONT_BITMAP_LINES' && type !== 'DGX_FONT_BITMAP_STREAM') throw new Error(`${head[1]}: ${type}, not of bitmaps: the keyboard draws no label of it`);
+        const depth = Depths[type];
+        if (!depth) throw new Error(`${head[1]}: ${type}, not of bitmaps: the keyboard draws no label of it`);
         const stream = type === 'DGX_FONT_BITMAP_STREAM', map = new Map();
         for (const [first, number, k] of spans)
             for (let i = 0; i < number; ++i) {
                 const g = list[k + i];
                 if (!g) throw new Error(`${head[1]}: the range from ${first.toString(16)} goes past its glyphs`);
-                const [at, w, h, xAdvance, xOffset, yOffset] = g, bits = new Uint8Array(w * h), pitch = (w + 7) >> 3;
+                const [at, w, h, xAdvance, xOffset, yOffset] = g, bits = new Uint8Array(w * h), pitch = (w * depth + 7) >> 3;
                 for (let y = 0; y < h; ++y)
                     for (let x = 0; x < w; ++x) {
-                        const bit = stream ? y * w + x : y * pitch * 8 + x;
-                        bits[y * w + x] = (bytes[at + (bit >> 3)] || 0) >> (7 - (bit & 7)) & 1;
+                        const bit = stream ? y * w + x : y * pitch * 8 + x * depth;
+                        bits[y * w + x] = (bytes[at + (bit >> 3)] || 0) >> (8 - depth - (bit & 7)) & ((1 << depth) - 1);
                     }
                 map.set(first + i, { w, h, xAdvance, xOffset, yOffset, bits });
             }
         const firstGlyph = spans.length ? list[spans[0][2]] : null;
-        return { name: head[1], size: Number(field('y_advance', 'yAdvance')) || 0, glyphs: map, missingAdvance: firstGlyph ? firstGlyph[3] : 0 };
+        return { name: head[1], size: Number(field('y_advance', 'yAdvance')) || 0, depth, glyphs: map, missingAdvance: firstGlyph ? firstGlyph[3] : 0 };
     }
 
     // the JSON of dgx_ge_font.py: its glyphs as rows of '#' and '.'
@@ -55,7 +63,7 @@ const KeyboardFonts = (() => {
             (g.rows || []).forEach((row, y) => { for (let x = 0; x < g.w; ++x) bits[y * g.w + x] = row[x] === '#' ? 1 : 0; });
             map.set(Number(cp), { w: g.w, h: g.h, xAdvance: g.xAdvance, xOffset: g.xOffset, yOffset: g.yOffset, bits });
         }
-        return { name: json.name || 'font', size: json.yAdvance || 0, glyphs: map, missingAdvance: json.first_advance || 0 };
+        return { name: json.name || 'font', size: json.yAdvance || 0, depth: 1, glyphs: map, missingAdvance: json.first_advance || 0 };
     }
 
     // dgx_font_bounds(): the width (the advances), the top of its ink from the baseline and the height of it
@@ -72,26 +80,47 @@ const KeyboardFonts = (() => {
         return { width, top, height: bottom - top };
     }
 
-    // dgx_font_draw(): each glyph from x and its baseline y by its offsets, a run of pixels a rectangle
-    function draw(ctx, font, x, y, text) {
+    // a color of RGB565 mixed over another by a of 255, channel by channel: dgx_mix_color() of DGX
+    const mix565 = (under, color, a) => [[11, 31], [5, 63], [0, 31]].reduce((out, [shift, mask]) =>
+        out | Math.trunc(((under >> shift & mask) * (255 - a) + (color >> shift & mask) * a + 127) / 255) << shift, 0);
+
+    // dgx_font_draw(): each glyph from x and its baseline y by its offsets, a run of pixels a rectangle; a font of one bit
+    // in the color the context has, one of soft edges in ink over paper (#rrggbb), each level its color of the two
+    // (DGX_FONT_BG)
+    function draw(ctx, font, x, y, text, ink, paper) {
+        const L = model(), table = font.depth > 1 && SoftAlpha[font.depth].map(a => L.hex565(mix565(L.rgb565(paper), L.rgb565(ink), a)));
         for (const ch of text) {
             const g = font.glyphs.get(ch.codePointAt(0));
             if (g)
                 for (let by = 0; by < g.h; ++by)
                     for (let bx = 0; bx < g.w; ++bx) {
-                        if (!g.bits[by * g.w + bx]) continue;
-                        const run = bx;
-                        while (bx + 1 < g.w && g.bits[by * g.w + bx + 1]) ++bx;
+                        const level = g.bits[by * g.w + bx], run = bx;
+                        if (!level) continue;
+                        while (bx + 1 < g.w && g.bits[by * g.w + bx + 1] === level) ++bx;
+                        if (table) ctx.fillStyle = table[level];
                         ctx.fillRect(x + g.xOffset + run, y + g.yOffset + by, bx - run + 1, 1);
                     }
             x += g ? g.xAdvance : font.missingAdvance;
         }
     }
 
-    // where the keyboard puts a label of a key: draw_key() and baseline() of dgx_di_keyboard.c, its middle across, a
-    // capital in its middle up and down
-    function labelAt(font, rect, keyH, text) {
-        const cap = bounds(font, 'H'), b = bounds(font, text);
+    // what stands in the middle of a key up and down, its top from the baseline and its height: measure() of
+    // dgx_di_keyboard.c, a capital H or, of a font without it, the tallest label of the layout from the baseline up
+    function capital(font, layout) {
+        const cap = bounds(font, 'H');
+        if (cap.height) return cap;
+        let highest = 0;
+        for (const page of layout.pages)
+            for (const row of page.rows)
+                for (const key of row)
+                    for (const shift of [false, true]) highest = Math.min(highest, bounds(font, model().label(key, shift) || '').top);
+        return { top: highest, height: -highest };
+    }
+
+    // where the keyboard puts a label of a key: draw_key() of dgx_di_keyboard.c, its middle across, the capital in its
+    // middle up and down
+    function labelAt(font, rect, keyH, text, layout) {
+        const cap = capital(font, layout), b = bounds(font, text);
         return { x: rect.x + Math.trunc(rect.w / 2) - Math.trunc(b.width / 2), y: rect.y + Math.trunc(keyH / 2) - cap.top - Math.trunc(cap.height / 2) };
     }
 
@@ -196,7 +225,7 @@ const KeyboardFonts = (() => {
         return [...found].sort((a, b) => a.codePointAt(0) - b.codePointAt(0)).join('');
     }
 
-    return { fromC, fromJson, bounds, draw, labelAt, sfnt, lacking, letters };
+    return { SoftAlpha, fromC, fromJson, bounds, draw, capital, labelAt, sfnt, lacking, letters };
 })();
 
 if (typeof module === 'object') module.exports = KeyboardFonts;

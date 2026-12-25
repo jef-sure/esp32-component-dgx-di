@@ -1,8 +1,8 @@
 // The display in its own pixels: the program's screen (a grid of centimetres, its field), the band of the keyboard and
 // its keys drawn as DGX-DI draws them (the colors as RGB565 makes them, the band's colors mixed row by row as the C mixes
 // them, the signs of the same pieces); the labels in the layout's font: a font of DGX pixel for pixel where DGX-DI puts
-// them, a font of the computer or of a file (or the browser's own) at its size, its pixels lit or not as DGX's are; a key
-// whose letters the font has not marked red in its corner. Editing: a click chooses a key. Trying: the keys type into
+// them, a font of the computer or of a file (or the browser's own) at its size, its pixels lit or not as DGX's are, or in
+// the levels of its 2 or 4 bits; a key whose letters the font has not marked red in its corner. Editing: a click chooses a key. Trying: the keys type into
 // the field, erase held again and again.
 const KeyboardCanvas = {
     data() {
@@ -44,22 +44,22 @@ const KeyboardCanvas = {
             for (let mm = 10; mm < d.widthMm; mm += 10) ctx.fillRect(Math.round(mm * d.width / d.widthMm), 0, 1, d.height);
             for (let mm = 10; mm < d.heightMm; mm += 10) ctx.fillRect(0, Math.round(mm * d.height / d.heightMm), d.width, 1);
             const lf = s.labelFont, dgx = lf.kind === 'dgx' ? lf.dgx : null, F = KeyboardFonts;
-            // the labels of a font of the page drawn apart, then made pixels lit or not, as DGX's are
+            // the labels of a font of the page drawn apart, then made pixels lit or not, or of the levels of its bits, as DGX's are
             const pix = dgx ? null : this.pixLayer(d.width, d.height), pc = pix && pix.getContext('2d');
             if (pc) pc.clearRect(0, 0, d.width, d.height), pc.font = `${lf.px}px ${lf.css}`;
-            const capOf = () => dgx ? F.bounds(dgx, 'H') : { top: -Math.round(pc.measureText('H').actualBoundingBoxAscent || lf.px * 0.73), height: Math.round(pc.measureText('H').actualBoundingBoxAscent || lf.px * 0.73) };
+            const capOf = () => dgx ? F.capital(dgx, s.layout) : { top: -Math.round(pc.measureText('H').actualBoundingBoxAscent || lf.px * 0.73), height: Math.round(pc.measureText('H').actualBoundingBoxAscent || lf.px * 0.73) };
             const cap = capOf(), baseline = (y, h) => y + Math.trunc(h / 2) - cap.top - Math.trunc(cap.height / 2);
             const field = s.fieldRect;
             if (field) {
                 const t = s.trial;
-                ctx.fillStyle = t.flash === 'done' ? '#16351f' : t.flash === 'cancel' ? '#3a1616' : '#1b2129';
+                const paper = ctx.fillStyle = t.flash === 'done' ? '#16351f' : t.flash === 'cancel' ? '#3a1616' : '#1b2129';
                 ctx.fillRect(field.x, field.y, field.w, field.h);
                 ctx.fillStyle = '#5c6b7d';
                 ctx.fillRect(field.x, field.y + field.h - 2, field.w, 2);
                 const text = trying ? t.text + '|' : 'the program\'s field';
                 if (dgx) {
                     ctx.fillStyle = '#e8eef5';
-                    F.draw(ctx, dgx, field.x + Math.round(dgx.size / 2), baseline(field.y, field.h), text);
+                    F.draw(ctx, dgx, field.x + Math.round(dgx.size / 2), baseline(field.y, field.h), text, '#e8eef5', paper);
                 } else {
                     pc.fillStyle = '#e8eef5', pc.textAlign = 'left';
                     pc.fillText(text, field.x + Math.round(lf.px / 2), baseline(field.y, field.h), field.w - lf.px);
@@ -84,13 +84,13 @@ const KeyboardCanvas = {
             if (pc) pc.fillStyle = color('label'), pc.textAlign = 'center';
             s.keys.forEach((k, i) => {
                 const code = L.code(k.key), plain = !L.special(code) || (k.key.action === 'shift' && shift);
-                ctx.fillStyle = color(trying && s.trial.pressed === i ? 'keyPressed' : plain ? 'key' : 'keySpecial');
+                const back = ctx.fillStyle = color(trying && s.trial.pressed === i ? 'keyPressed' : plain ? 'key' : 'keySpecial');
                 this.rounded(ctx, k.x, k.y, k.w, k.h, band.radius);
                 const label = L.label(k.key, shift), cx = k.x + Math.trunc(k.w / 2), cy = k.y + Math.trunc(k.h / 2);
                 ctx.fillStyle = ctx.strokeStyle = color('label');
                 if (label && dgx) {
-                    const at = F.labelAt(dgx, k, band.keyH, label);
-                    F.draw(ctx, dgx, at.x, at.y, label);
+                    const at = F.labelAt(dgx, k, band.keyH, label, s.layout);
+                    F.draw(ctx, dgx, at.x, at.y, label, color('label'), back);
                 } else if (label) pc.fillText(label, cx, baseline(k.y, band.keyH));
                 else if (!k.key.label) this.sign(ctx, code, cx, cy, k.h);
             });
@@ -119,10 +119,11 @@ const KeyboardCanvas = {
             if (this.pix.width !== w || this.pix.height !== h) this.pix.width = w, this.pix.height = h;
             return this.pix;
         },
-        // its pixels lit or not, as a font of DGX has them: at least half covered, lit
+        // its pixels as a font of DGX has them: of one bit, lit when at least half covered; of 2 or 4, in the levels of its
+        // bits, by the alpha DGX mixes each with
         harden(pc, w, h) {
-            const img = pc.getImageData(0, 0, w, h), p = img.data;
-            for (let i = 3; i < p.length; i += 4) p[i] = p[i] >= 128 ? 255 : 0;
+            const img = pc.getImageData(0, 0, w, h), p = img.data, soft = KeyboardFonts.SoftAlpha[this.keyboardStore.labelFont.bits];
+            for (let i = 3; i < p.length; i += 4) p[i] = soft ? soft[Math.round(p[i] * (soft.length - 1) / 255)] : p[i] >= 128 ? 255 : 0;
             pc.putImageData(img, 0, 0);
         },
         // a key's shape: rounded() of the C

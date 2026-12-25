@@ -1,7 +1,7 @@
 """dgx_di_keyboard_font() of project_include.cmake checked, run by CMake as a script with dgx_font_need a stub: of each
 layout given, the letters it writes (as the keyboard draws the labels: a key's label, else its character and the one
-with shift) and the request it makes of DGX for its font (millimetres, pixels of a layout of before, a font of DGX, a
-font of the program's own); a layout naming no font, or not a layout, stops it. A template the editor wrote has its
+with shift) and the request it makes of DGX for its font (millimetres, pixels of a layout of before, soft edges, a
+font of DGX, a font of the program's own); a layout naming no font, or not a layout, stops it. A template the editor wrote has its
 letters past ASCII beside it (<layout>.letters): the same letters.
 
     python3 check_keyboard_font.py <work dir> <layout.json>...
@@ -45,6 +45,8 @@ def main(work, layouts):
             compared += 1
         for font, want in (({"family": "DejaVu Sans", "style": "Book", "postscript": "DejaVuSans", "mm": 4.5}, "SIZE;4.5mm;POSTSCRIPT;DejaVuSans;TEXTS;"),
                            ({"family": "DejaVu Sans", "style": "Book", "postscript": "DejaVuSans", "px": 30}, "SIZE;30px;POSTSCRIPT;DejaVuSans;TEXTS;"),
+                           ({"family": "DejaVu Sans", "style": "Book", "postscript": "DejaVuSans", "mm": 4.5, "bits": 4}, "SIZE;4.5mm;POSTSCRIPT;DejaVuSans;BITS;4;TEXTS;"),
+                           ({"family": "DejaVu Sans", "style": "Book", "postscript": "DejaVuSans", "mm": 4.5, "bits": 1}, "SIZE;4.5mm;POSTSCRIPT;DejaVuSans;TEXTS;"),
                            ({"dgx": "TerminusTTFMedium12"}, "DGX;TerminusTTFMedium12;TEXTS;")):
             layout["font"] = font
             given = os.path.join(work, name + ".json")
@@ -79,6 +81,11 @@ def main(work, layouts):
     r = run(work, bare, "keys")
     if not r.returncode or "names no font" not in r.stderr:
         failures.append(f"a layout naming no font: {r.returncode} {r.stderr.strip()}")
+    layout["font"] = {"postscript": "DejaVuSans", "mm": 4.5, "bits": 3}
+    json.dump(layout, open(bare, "w", encoding="utf-8"))
+    r = run(work, bare, "keys")
+    if not r.returncode or "2 or 4 bits" not in r.stderr:
+        failures.append(f"a font of 3 bits a pixel: {r.returncode} {r.stderr.strip()}")
     other = os.path.join(work, "other.json")
     json.dump({"format": "dgx-di-pad", "items": []}, open(other, "w"))
     r = run(work, other, "keys")

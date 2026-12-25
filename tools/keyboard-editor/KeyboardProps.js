@@ -49,7 +49,7 @@ const KeyboardProps = {
             if (!want) return '';
             const board = `dgx_fonts_board(PIXELS ${d.width} ${d.height} MM ${d.widthMm} ${d.heightMm})`;
             if (want.dgx) return `for the build: ${board}; dgx_di_keyboard_font(keys keys.json) if ${want.dgx} is one of DGX's own fonts, dgx_di_keyboard_font(keys keys.json FILE <its .c>) if it is the program's; the keyboard is given &dgx_font_keys`;
-            return `for the build: ${board}; dgx_di_keyboard_font(keys keys.json): ${want.postscript || want.family + ' ' + want.style} at ${want.mm || want.px + ' px'}${want.mm ? ' mm' : ''}, the letters of the labels; the keyboard is given &dgx_font_keys`;
+            return `for the build: ${board}; dgx_di_keyboard_font(keys keys.json): ${want.postscript || want.family + ' ' + want.style} at ${want.mm || want.px + ' px'}${want.mm ? ' mm' : ''}${want.bits > 1 ? `, ${want.bits} bits a pixel` : ''}, the letters of the labels; the keyboard is given &dgx_font_keys`;
         },
         lackingText() {
             const lacking = this.keyboardStore.fontLacking;
@@ -201,6 +201,7 @@ const KeyboardProps = {
                 </select>
             </div>
             <label v-if="labelFont.kind !== 'dgx'" class="kb-row" title="Размер шрифта в миллиметрах, как и вся раскладка; в пиксели его переводит сборка DGX по ширине дисплея">font, mm <input type="number" step="0.1" class="form-control form-control-sm" :value="labelFont.mm" @change="keyboardStore.setFontMm(Number($event.target.value))"> <span class="kb-note">{{ labelFont.px }} px here</span></label>
+            <label v-if="keyboardStore.layout.font && !keyboardStore.layout.font.dgx" class="kb-row" title="Края букв: 1 бит — пиксель есть или нет; 2 и 4 бита — мягкие, смешаны с цветом клавиши; шрифт занимает во флеше примерно в 1,6 и в 3 раза больше">edges <select class="form-select form-select-sm" :value="labelFont.bits" @change="keyboardStore.setFontBits(Number($event.target.value))"><option :value="1">hard, 1 bit</option><option :value="2">soft, 2 bits</option><option :value="4">soft, 4 bits</option></select></label>
             <div class="kb-note" v-if="buildText" title="Что нужно сборке: файл шрифта находится по PostScript-имени, font2c делает его этого размера с буквами раскладки">{{ buildText }}</div>
             <div class="kb-note kb-lacking" v-if="lackingText">{{ lackingText }}</div>
         </section>

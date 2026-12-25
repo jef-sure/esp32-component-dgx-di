@@ -74,8 +74,9 @@ const useKeyboardStore = Pinia.defineStore('keyboard', {
             const d = state.edit.display, mm = want && !want.dgx ? want.mm || +(want.px * d.widthMm / d.width).toFixed(1) : state.edit.fontMm || 4.5;
             const px = want && !want.dgx ? KeyboardLayout.fontPx(want, d) : KeyboardLayout.mmToPx(mm, d);
             if (loaded && loaded.kind === 'dgx') return { kind: 'dgx', dgx: loaded.dgx, has: loaded.has, px: loaded.dgx.size };
-            if (loaded) return { kind: loaded.kind, css: `"${loaded.css}"`, has: loaded.has, px, mm };
-            return { kind: 'browser', css: BrowserFont, has: null, px, mm, missing: !!want };
+            const bits = want && KeyboardFonts.SoftAlpha[want.bits] ? want.bits : 1;
+            if (loaded) return { kind: loaded.kind, css: `"${loaded.css}"`, has: loaded.has, px, mm, bits };
+            return { kind: 'browser', css: BrowserFont, has: null, px, mm, bits, missing: !!want };
         },
         // the keys whose labels have letters the font has not: [{page, row, key, chars}]
         fontLacking() {
@@ -202,6 +203,11 @@ const useKeyboardStore = Pinia.defineStore('keyboard', {
             if (want && !want.dgx) this.change(l => { l.font.mm = tenths; delete l.font.px; });
             else this.edit.fontMm = tenths, this.save();
         },
+        // the bits a pixel of the labels' font, a face of a file: 2 or 4, soft edges, or 1
+        setFontBits(bits) {
+            const want = this.layout.font;
+            if (want && !want.dgx && [1, 2, 4].includes(bits)) this.change(l => { if (bits > 1) l.font.bits = bits; else delete l.font.bits; });
+        },
         useBrowserFont() {
             this.change(l => { delete l.font; });
             this.message = 'the labels in the browser\'s own font';
@@ -246,7 +252,7 @@ const useKeyboardStore = Pinia.defineStore('keyboard', {
             ++this.fontsLoaded;
             const d = this.edit.display, was = this.layout.font && !this.layout.font.dgx ? this.layout.font : null;
             const mm = was ? was.mm || Math.round(was.px * d.widthMm / d.width * 10) / 10 : this.edit.fontMm || 4.5;
-            this.change(l => { l.font = { ...want, mm }; });
+            this.change(l => { l.font = { ...want, mm, ...(was && was.bits ? { bits: was.bits } : {}) }; });
             this.message = `${name}: ${want.family} ${want.style}` + (face.has ? '' : ', its letters not known') + (kind === 'file' ? '; its file is found again for the build by its names' : '');
         },
         // a file of a font: by its name, a font of DGX (.c; .json, if not a layout) or a font file

@@ -78,13 +78,16 @@ typedef struct {
     uint32_t          repeat_ms; /* the next erase of the erase key held; 0: none */
     uint32_t          queue[DGX_DI_KEYBOARD_QUEUE];
     uint8_t           head, queued;
+    int16_t           baseline; /* of the labels, from the top of a key, in pixels */
 } dgx_di_keyboard_t;
 
 /*
  * The keyboard of a layout (a blob of size bytes, kept, not copied) opened on a display as it stands, measured
  * width_mm x height_mm, its labels in a font (NULL: none but the signs): placed (away from field, the rectangle of the
- * program's field in pixels of the display; NULL: none) and drawn. false, nothing drawn: no such blob, a layout past the
- * limits, or one that does not fit the display, or the display not 16-bit.
+ * program's field in pixels of the display; NULL: none) and drawn. A font of 2 or 4 bits a pixel gives labels of soft
+ * edges, on a display behind a bus too. The letters of the labels the font has not are told in the log, and their keys
+ * drawn without them. false, nothing drawn: no such blob, a layout past the limits, or one that does not fit the
+ * display, or the display not 16-bit.
  */
 bool dgx_di_keyboard_open(dgx_di_keyboard_t *kb, dgx_screen_t *display, int width_mm, int height_mm, const uint8_t *layout, size_t size,
                           const dgx_font_t *font, const dgx_di_rect_t *field);

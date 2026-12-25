@@ -33,7 +33,7 @@ const dgx_di_calibration_t *const board_calibration = &calibration;
 dgx_screen_t *board_display(void)
 {
     dgx_bus_protocols_t *bus = dgx_qspi_init(SPI2_HOST, SPI_DMA_CH_AUTO, GPIO_NUM_12, GPIO_NUM_13, GPIO_NUM_14, GPIO_NUM_15, GPIO_NUM_11 /* sclk */,
-                                             GPIO_NUM_10 /* cs */, 40 * 1000 * 1000, 0);
+                                             GPIO_NUM_10 /* cs */, 40 * 1000 * 1000);
     return bus ? dgx_co5300_init(bus, GPIO_NUM_8, 16, DgxScreenRGB, DGX_CO5300_466X466) : NULL;
 }
 

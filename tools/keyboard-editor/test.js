@@ -68,30 +68,38 @@ for (const t of L.Templates) {
 if (L.template('none').name !== 'digits') fail('no template of a name: not the code of digits');
 
 // the fonts of DGX as DGX draws them: the bounds and the pixels of strings, and the Latin keyboard's labels in one of
-// them, key by key (font_dump: node test.js geometry.json templates/ font-dump.json DGX/src/fonts)
+// them, key by key; fonts of soft edges, their colors over a paper, and one with no H (font_dump: node test.js
+// geometry.json templates/ font-dump.json DGX/src/fonts test/host/fonts)
 let glyphs = 0;
 if (process.argv[4]) {
-    const F = require('./Fonts.js'), fonts = JSON.parse(fs.readFileSync(process.argv[4], 'utf8')), dir = process.argv[5];
-    const fontOf = file => F.fromC(fs.readFileSync(path.join(dir, file), 'utf8'));
-    // the same font as font2c wrote it before DGX 0.12: given by a function, its types and its measures of then
-    const before = text => text.replace(/\bdgx_glyph_t\b/g, 'glyph_t').replace(/\bdgx_glyph_array_t\b/g, 'glyph_array_t')
+    const F = require('./Fonts.js'), fonts = JSON.parse(fs.readFileSync(process.argv[4], 'utf8')), dir = process.argv[5], dirs = process.argv.slice(5);
+    const fontOf = file => F.fromC(fs.readFileSync(dirs.map(d => path.join(d, file)).find(f => fs.existsSync(f)), 'utf8'));
+    // the same font as font2c wrote it for DGX 0.12.0: its glyphs and ranges with pointers
+    const pointers = text => text.replace(/(dgx_glyph_t glyphs\[\] = \{)([\s\S]*?)\};/, (all, head, list) => head + list.replace(/\{\s*(\d+),(.*?), 0 \}/g, '{ {bitmaps + $1},$2 }') + '};')
+        .replace(/(dgx_glyph_array_t glyph_ranges\[\] = \{)([\s\S]*?)\};/, (all, head, list) => head + list.replace(/, (\d+) \}/g, ', glyphs + $1 }') + '};');
+    // and before: given by a function too, its types and its measures of then
+    const before = text => pointers(text).replace(/\bdgx_glyph_t\b/g, 'glyph_t').replace(/\bdgx_glyph_array_t\b/g, 'glyph_array_t')
         .replace(/const\s+dgx_font_t\s+(\w+)\s*=\s*\{([\s\S]*?)\};/, (all, name, fields) =>
             `dgx_font_t* ${name}() {\n\tstatic dgx_font_t rval = {${fields.replace('.y_advance', '.yAdvance')}};\n\treturn &rval;\n}`);
     const glyphsOf = font => JSON.stringify([...font.glyphs].map(([cp, g]) => [cp, g.w, g.h, g.xAdvance, g.xOffset, g.yOffset, [...g.bits].join('')]));
     // what draw() fills, pixel by pixel, row by row as the C lists them; of a rectangle only, if one is given
     const drawn = (font, x, y, text, rect) => {
         const out = [];
-        F.draw({ fillRect: (px, py, w, h) => { for (let j = 0; j < h; ++j) for (let i = 0; i < w; ++i) out.push([px + i, py + j]); } }, font, x, y, text);
+        F.draw({ fillStyle: '#ffffff', fillRect(px, py, w, h) { if (this.fillStyle === '#ffffff') for (let j = 0; j < h; ++j) for (let i = 0; i < w; ++i) out.push([px + i, py + j]); } }, font, x, y, text, '#ffffff', '#000000');
         const inside = ([px, py]) => !rect || (px >= rect[0] && py >= rect[1] && px < rect[0] + rect[2] && py < rect[1] + rect[3]);
         return JSON.stringify(out.filter(inside).sort((a, b) => a[1] - b[1] || a[0] - b[0]));
     };
     for (const f of fonts.fonts) {
-        const font = fontOf(f.file), text = fs.readFileSync(path.join(dir, f.file), 'utf8'), old = before(text);
-        if (old === text || !/static dgx_font_t rval/.test(old)) fail(`${f.file}: not a font as a constant`);
-        else {
+        const font = fontOf(f.file), text = fs.readFileSync(path.join(dir, f.file), 'utf8');
+        for (const [when, old, marks] of [['for DGX 0.12.0', pointers(text), [/bitmaps \+ \d/, /glyphs \+ \d/]], ['before DGX 0.12', before(text), [/bitmaps \+ \d/, /glyphs \+ \d/, /static dgx_font_t rval/]]]) {
+            if (!marks.every(m => m.test(old))) { fail(`${f.file}: not made into what font2c wrote ${when}`); continue; }
             const was = F.fromC(old);
-            if (was.name !== font.name || was.size !== font.size || !font.size || glyphsOf(was) !== glyphsOf(font)) fail(`${f.file} as font2c wrote it before DGX 0.12: not the same font`);
+            if (was.name !== font.name || was.size !== font.size || !font.size || !font.glyphs.size || glyphsOf(was) !== glyphsOf(font)) fail(`${f.file} as font2c wrote it ${when}: not the same font`);
         }
+        try {
+            F.fromC(text.replace(/(glyph_ranges\[\] = \{)[\s\S]*?\};/, '$1 };'));
+            fail(`${f.file} without its ranges: opened as a font of no letters`);
+        } catch (e) { /* told, as it should be */ }
         for (const t of f.strings) {
             const b = F.bounds(font, t.text);
             if (b.width !== t.width || b.top !== t.top || b.height !== t.height) fail(`${f.file} "${t.text}": bounds ${JSON.stringify(b)}, DGX's ${t.width} ${t.top} ${t.height}`);
@@ -99,13 +107,22 @@ if (process.argv[4]) {
             glyphs += t.pixels.length;
         }
     }
+    // soft edges: each pixel in the color DGX gives it, and what is under a letter that is not there left alone
+    for (const t of fonts.soft) {
+        const at = new Map(), ctx = { fillStyle: '', fillRect(px, py, w, h) { for (let j = 0; j < h; ++j) for (let i = 0; i < w; ++i) at.set(`${px + i},${py + j}`, L.rgb565(this.fillStyle)); } };
+        F.draw(ctx, fontOf(t.file), t.from[0], t.from[1], t.text, L.hex565(t.ink), L.hex565(t.paper));
+        const ours = [...at].filter(([, c]) => c !== t.paper), theirs = new Map(t.pixels.map(([x, y, c]) => [`${x},${y}`, c]));
+        const levels = new Set(t.pixels.map(p => p[2])).size;
+        if (levels < 3 || ours.length !== theirs.size || ours.some(([p, c]) => theirs.get(p) !== c)) fail(`${t.file} "${t.text}": its soft pixels not DGX's (${ours.length}, DGX's ${theirs.size} of ${levels} colors)`);
+        glyphs += t.pixels.length;
+    }
     for (const k of fonts.keyboards) {
         const layout = example(k.layout), band = L.place(layout, k.display, null), keys = L.lay(layout, band, 0), font = fontOf(k.font);
         if (!k.open || keys.length !== k.keys.length) fail(`the labels of ${k.layout} in ${k.font}: ${keys.length} keys, DGX's ${k.keys.length}`);
         else keys.forEach((key, i) => {
             const label = L.label(key.key, false), c = k.keys[i];
             if (!label) return; // a sign or the space: drawn by sign() of the C, compared by the geometry
-            const at = F.labelAt(font, key, band.keyH, label);
+            const at = F.labelAt(font, key, band.keyH, label, layout);
             if (drawn(font, at.x, at.y, label, c.rect) !== JSON.stringify(c.pixels)) fail(`the label ${label} of ${k.layout} in ${k.font}: not where DGX-DI draws it, or not as`);
             glyphs += c.pixels.length;
         });

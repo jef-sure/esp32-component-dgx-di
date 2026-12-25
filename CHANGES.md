@@ -1,5 +1,50 @@
 # Changes
 
+## 0.3.0 - 2026-12-25
+
+On DGX 0.13, the first with the names and forms DGX 1.0 will keep. DGX-DI
+takes DGX from 0.13.0 to 1.0.x (`>=0.13,<=1.0` in its manifest), so DGX 1.0
+needs no other DGX-DI. No call of DGX-DI changes. A program that stays on DGX
+0.12 stays on DGX-DI 0.2. Checked by the host tests and the tests of both
+editors in a browser; by a program of every part of DGX-DI built with ESP-IDF
+5.5.5, 6.0.3 and 6.1 for the ESP32 and the ESP32-P4, with a component of its
+own that names only DGX-DI and esp_lcd_touch and includes the adapter, and
+with 5.5.5 and 6.1 for the linux target; by examples/touch_check built with
+5.5.5, 6.0.3 and 6.1 for the ESP32-S3, its round board with 5.5.5 and 6.1,
+and with 6.1 for the linux target; with DGX 0.13.0 of the registry, all with
+no warning. Not run on a board.
+
+A program's own calls of DGX may need a change: the page `changes-1.0-en.md`
+in the docs of DGX lists them. The compiler does not find one kind of them,
+the calls that return `esp_err_t` now and returned `bool` before, such as
+`dgx_overlay_set()`.
+
+New:
+
+- **Labels of a keyboard with soft edges.** A font of 2 or 4 bits a pixel is
+  drawn with its soft edges on every display. Before, a display behind a bus,
+  which cannot be read, showed it as a font of one bit. In a layout `"bits"`
+  of its `"font"`, 2 or 4, asks for such a font: the keyboard editor has a
+  choice of the edges and shows them, and `dgx_di_keyboard_font()` has DGX
+  make the font so. Labels in a font of one bit are drawn as before.
+- **The letters a font has not are told.** Opening a keyboard names in the
+  log, once, the letters of its labels that the font has not. Their keys
+  stayed empty without a word, and still are drawn without them.
+- **`make -C examples/touch_check check`** runs the program of
+  examples/touch_check on the computer with nobody at it: the calibration,
+  the gestures and the pad, played by a script and compared with what the
+  program tells. It needs Python and what `make` there needs.
+
+Fixed:
+
+- **A keyboard in a font without the letter H**, one of digits alone for
+  example, had its labels in the upper half of the keys. They are in the
+  middle now.
+- **The keyboard editor** opened a font that font2c of DGX 0.12.1 or later
+  wrote as a font with no letters, without a word, and showed the labels of
+  the keys empty. It reads such fonts now, and those of before, and refuses a
+  file whose glyphs it cannot read.
+
 ## 0.2.2 - 2026-11-27
 
 A touch controller that has a new point only so many times a second. Tried

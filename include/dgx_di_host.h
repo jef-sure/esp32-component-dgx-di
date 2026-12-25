@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dgx_di.h"
+#include "dgx_host_input.h"
 #include "dgx_host_screen.h"
 
 #ifdef __cplusplus
@@ -8,7 +9,7 @@ extern "C" {
 #endif
 
 /*
- * The touch of a window of DGX on the computer (dgx_host_screen.h, DGX 0.10.10 and later) as a device of DGX-DI: the
+ * The touch of a window of DGX on the computer (dgx_host_screen.h, its fingers of dgx_host_input.h) as a device of DGX-DI: the
  * mouse, while its left button is held after it went down on the window, is a finger on the glass. For a program built
  * for the computer only, where DGX defines DGX_HOST_WINDOW: with make (host/dgx_host.mk of DGX, host/dgx_di_host.mk of
  * DGX-DI) or by ESP-IDF for its linux target. All of it static inline: compiled only where it is included.

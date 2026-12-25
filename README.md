@@ -28,7 +28,7 @@ What it gives:
 - a driver of the Silead GSL3680, and any panel of ESP-IDF's `esp_lcd_touch`
   (GT911, FT5x06, CST816, XPT2046 and the rest).
 
-This is version 0.2.2. Its interfaces may still change.
+This is version 0.3.0. Its interfaces may still change.
 
 ## Contents
 
@@ -75,17 +75,17 @@ DGX-DI is an ESP-IDF component, published in the ESP Component Registry as
 `jef-sure/dgx-di`. Add it to a project:
 
 ```sh
-idf.py add-dependency "jef-sure/dgx-di^0.2.2"
+idf.py add-dependency "jef-sure/dgx-di^0.3.0"
 ```
 
 or put it into `main/idf_component.yml` yourself:
 
 ```yaml
 dependencies:
-  jef-sure/dgx-di: "^0.2.2"
+  jef-sure/dgx-di: "^0.3.0"
 ```
 
-It brings DGX along (`jef-sure/dgx` 0.12.0 or a later 0.12: the pad lies in
+It brings DGX along (`jef-sure/dgx` from 0.13.0 to 1.0.x: the pad lies in
 its overlay layer, DGX makes a keyboard's font at the build, and its window
 on the computer gives the mouse): the
 component manager puts both into `managed_components/`, and that is all. It
@@ -677,7 +677,12 @@ for (int i = 0; i < n; ++i) {
   them, as a pad; the two are not shown together.
 - The labels are drawn in the program's DGX font (font2c makes one of any
   TTF, Cyrillic too), the signs of erase, done, cancel and shift with
-  DGX's shapes, so no font needs them. A 16-bit display.
+  DGX's shapes, so no font needs them. A 16-bit display. A font of 2 or 4
+  bits a pixel gives the labels soft edges, on a display behind a bus too:
+  they are mixed with the color of the key, nothing is read back.
+- A letter the font has not is not drawn: opening the keyboard says such
+  letters in the log, once, `the font of the labels has no …`. A font of
+  digits alone does for a keyboard of digits.
 - The ready layouts are `dgx_di_keyboard_digits` (a code: 1 to 9, erase,
   0, done) and `dgx_di_keyboard_latin` (letters with shift, a page of
   digits and signs; cancel, space, done).
@@ -724,9 +729,13 @@ need a font that has them. The editor draws the labels in the font chosen
 there: a font of the computer, of a file, or a font of DGX (its C), the last
 pixel for pixel as the board draws it, and it marks the keys whose letters
 the font has not. The font is saved with the layout (`"font"`): a face by its
-PostScript name at a size in millimetres, or a font of DGX by its name.
+PostScript name at a size in millimetres, or a font of DGX by its name. A
+face has hard edges, or soft ones of 2 or 4 bits a pixel (`"bits"`), chosen
+in the editor and shown there. Soft edges take flash: DejaVu Sans of 36
+pixels with the letters of ASCII is 7 KB with hard edges, 12 KB of 2 bits and
+22 KB of 4.
 
-With DGX 0.8 the program has DGX make that font at its build, of
+The program has DGX make that font at its build, of
 the layout's face and size with the letters of its labels, and gives the
 display's size in millimetres once:
 
@@ -743,9 +752,8 @@ dgx_di_keyboard_open(&kb, screen, DGX_FONTS_BOARD_WIDTH_MM, DGX_FONTS_BOARD_HEIG
                      &dgx_font_keys, &field);
 ```
 
-A font is a constant since DGX 0.12: the keyboard is given `&dgx_font_keys`.
-`dgx_font_keys()`, as programs wrote it before, builds with a warning until
-DGX 1.0.
+A font is a constant: the keyboard is given `&dgx_font_keys`. The call
+`dgx_font_keys()`, as programs wrote it before DGX 0.12, went with DGX 0.13.
 
 `dgx_di_keyboard_font(<name> <layout.json>)` comes with DGX-DI (its
 `project_include.cmake`): it reads the layout's font and the letters of its
@@ -756,7 +764,7 @@ build if the face is not there or has not a letter of the labels; it makes
 one font of a face at a size for everything that asks for it. A font of
 DGX's own is taken as it is; a font of the program's own is given with
 `dgx_di_keyboard_font(keys keys.json FILE fonts/MyFont.c)`, its letters
-checked. DGX's font needs are told in its `docs/fonts-ru.md`.
+checked. DGX's font needs are told in its `docs/fonts-en.md`.
 
 From 0.1.1 and earlier, where the program made the font by hand (font2c of
 a TTF, the letters of the layout looked up), and gave it to
@@ -1249,7 +1257,9 @@ another). They check:
   when led out,
   erase again and again when held, shift, pages, fingers over one another
   and claimed, the band at the top over the field, blobs not of the format
-  refused, the keys drawn and pressed; the mirror: drawn whole and in strips
+  refused, the keys drawn and pressed; labels with soft edges on a display
+  that cannot be read, a font of digits alone in the middle of its keys, the
+  letters a font has not told in the log; the mirror: drawn whole and in strips
   and tiles, its labels in a font of DGX cut by them, the same pixel for pixel
   and the same as the display, with shift, on both pages, a key held;
 - the touch of a window of DGX, where SDL2 is and DGX gives its mouse
@@ -1266,12 +1276,18 @@ mixing (`tools/keyboard-editor/test.js`, `tools/pad-editor/test.js`), and
 with both they check the editors' templates: nothing wrong on the displays
 they are for, and the tools make blobs of them. Fonts of DGX read by the
 keyboard editor are drawn as DGX draws them, compared pixel for pixel with
-`font_dump`, and read the same as constants and as font2c wrote them before
-DGX 0.12. With CMake too, `dgx_di_keyboard_font()` runs as a script on the
+`font_dump`, and read the same as font2c writes them now, wrote them for DGX
+0.12.0 and wrote them before it; fonts of 2 and 4 bits too. With CMake too, `dgx_di_keyboard_font()` runs as a script on the
 ready layouts and the templates: the letters it gives DGX are those of the
 labels, its requests are as DGX takes them, and its letters are not written
 again unchanged. Each editor's actions, the mouse's too, are tested by its
-`test.html`, opened in a browser.
+`test.html`, opened in a browser window of 1500 x 950 or larger.
+
+`make -C examples/touch_check check` tries the parts together: the program of
+[examples/touch_check](examples/touch_check) run on the computer three times
+at once, about 45 seconds, its mouse led by a script. It makes a
+calibration, does the gestures asked for and plays the pad, and fails if
+one of them is not told as it was made.
 
 ## Repository layout
 

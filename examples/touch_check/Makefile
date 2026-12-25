@@ -1,9 +1,10 @@
 # touch_check on the computer with make: main/touch_check.c as it is, main/board_computer.c its board, a window of
 # SDL2 in place of the JC4827W543's display (host/window of DGX) and the mouse over it as the finger (dgx_di_host.h).
-# make, then make run (or ./build-host/touch_check); make clean. Needs SDL2 (sdl2-config), Python 3 and FreeType for
+# make, then make run (or ./build-host/touch_check); make check works it through by itself, the mouse of a script, no
+# window opened (check.py, some 50 seconds); make clean. Needs SDL2 (sdl2-config), Python 3 and FreeType for
 # DGX's fonts made at the build (font2c), and a shell without ESP-IDF activated: its linker does not link programs for
 # the computer. DGX: the checkout beside DGX-DI's, else the one the component manager put into managed_components/ for
-# the linux target; DGX=<dgx> takes another one, 0.10.10 or later.
+# the linux target; DGX=<dgx> takes another one, 0.13 or later.
 DI    := ../..
 DGX   ?= $(firstword $(wildcard $(DI)/../esp32-component-dgx managed_components/jef-sure__dgx))
 BUILD := build-host
@@ -11,7 +12,7 @@ PROG  := $(BUILD)/touch_check
 .DEFAULT_GOAL := $(PROG)
 
 ifeq ($(wildcard $(DGX)/host/window/dgx_host_screen.h),)
-$(error no DGX with a window at '$(DGX)': make DGX=<a checkout of DGX 0.10.10 or later>)
+$(error no DGX with a window at '$(DGX)': make DGX=<a checkout of DGX 0.13 or later>)
 endif
 
 include $(DGX)/host/dgx_host.mk
@@ -54,9 +55,12 @@ $(BUILD)/obj/%.o: /%.c | $(FONTS)/made
 run: $(PROG)
 	./$(PROG)
 
+check: $(PROG)
+	python3 check.py $(PROG) $(BUILD)
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: run clean
+.PHONY: run check clean
 
 -include $(OBJS:.o=.d)

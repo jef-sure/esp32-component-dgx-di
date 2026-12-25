@@ -50,7 +50,7 @@ const dgx_di_calibration_t *const board_calibration = &calibration;
 dgx_screen_t *board_display(void)
 {
     dgx_bus_protocols_t *bus = dgx_qspi_init(SPI2_HOST, SPI_DMA_CH_AUTO, GPIO_NUM_21, GPIO_NUM_48, GPIO_NUM_40, GPIO_NUM_39, GPIO_NUM_47 /* sclk */,
-                                             GPIO_NUM_45 /* cs */, 40 * 1000 * 1000, 0);
+                                             GPIO_NUM_45 /* cs */, 40 * 1000 * 1000);
     return bus ? dgx_nv3041a_init(bus, GPIO_NUM_NC, GPIO_NUM_1, 16, DgxScreenRGB) : NULL;
 }
 

@@ -21,7 +21,8 @@ extern "C" {
  * at worst, and the calibration of the rounds so far (each target where the median of its touches has it, of the last
  * 15 rounds: a touch beside the target does not move it), in words and as C to paste; then round again. Near the glass
  * a panel shows a finger before it is pressed, held it loses one now and then: the longest of each makes how it is
- * steadied.
+ * steadied. A touch too short for a press (under 100 ms), the target touched again half a second later or more, is
+ * neither.
  *
  * Blocks, round after round: call it from the task that owns the display, nothing else drawing meanwhile; it takes some
  * 3 KB of that task's stack (the ESP32's main task has 3.5 by default: give it more) and 2 KB of the heap. rounds: so

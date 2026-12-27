@@ -21,7 +21,7 @@ TOOLS := $(if $(shell command -v python3),check-layouts check-pad-layouts) $(if 
 # with SDL2 and a DGX whose window gives its mouse (dgx_host_input.h), the touch of a window of DGX on the computer
 HOST_TOUCH := $(if $(and $(shell command -v sdl2-config),$(shell grep -l dgx_host_screen_fingers $(DGX)/host/window/dgx_host_input.h 2>/dev/null)),run-test_host_touch)
 
-all: run-test_pointer run-test_touch run-test_calibration run-test_rects run-test_pad run-test_keyboard run-test_esp_lcd_touch $(HOST_TOUCH) $(TOOLS)
+all: run-test_pointer run-test_touch run-test_calibration run-test_calibrate run-test_rects run-test_pad run-test_keyboard run-test_esp_lcd_touch $(HOST_TOUCH) $(TOOLS)
 
 run-%: $(BUILD)/%
 	./$<
@@ -67,6 +67,11 @@ KEYBOARD := $(ROOT)/src/dgx_di_keyboard.c $(ROOT)/src/dgx_di_keyboard_layouts.c 
 
 # fonts of soft edges, 4 and 2 bits a pixel, made by font2c of DGX (font2c -n LabelsSoft4 -b 4 -f <letters> DejaVuSans.ttf 24)
 SOFT_FONTS := fonts/LabelsSoft4.c fonts/DigitsSoft2.c
+
+# the measure of a calibration, its finger and its clock made up: esp_timer.h and freertos/task.h of stubs/ (before DGX's)
+$(BUILD)/test_calibrate: test_calibrate.c check.h stubs/esp_timer.h stubs/freertos/task.h $(ROOT)/src/dgx_di_calibrate.c $(ROOT)/src/dgx_di_calibration.c $(ROOT)/src/dgx_di_pointer.c $(ROOT)/include/dgx_di.h $(ROOT)/include/dgx_di_calibrate.h
+	mkdir -p $(BUILD)
+	$(CC) -Istubs $(CFLAGS) $(DGX_FLAGS) -o $@ test_calibrate.c $(ROOT)/src/dgx_di_calibrate.c $(ROOT)/src/dgx_di_calibration.c $(ROOT)/src/dgx_di_pointer.c $(DGX_SRCS) -lm
 
 # its mirror drawn with labels in one of DGX's fonts
 $(BUILD)/test_keyboard: test_keyboard.c check.h $(KEYBOARD) $(SOFT_FONTS) $(ROOT)/include/dgx_di.h $(ROOT)/include/dgx_di_keyboard.h

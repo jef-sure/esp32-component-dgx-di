@@ -17,9 +17,11 @@ static const char *TAG = "dgx_di_calibrate";
 
 /*
  * nine targets; the arms of their crosses; how they blink; how often the device is read; a press, a hold, a lift; the
- * touches of a target kept, the last so many rounds' (their median makes it: a touch beside the target does not move it)
+ * touches of a target kept, the last so many rounds' (their median makes it: a touch beside the target does not move it).
+ * NEAR_MS: a finger seen near the glass comes down sooner than this; one that touched the target too shortly for a press
+ * and touches it again comes later (564 to 1800 ms in the logs of five boards).
  */
-enum { AIMS = 9, ARM = 30, BLINK_MS = 250, LOOK_MS = 10, PRESS_MS = 100, HOLD_MS = 400, LIFT_MS = 300, LANDING_MS = 100, KEPT = 15, TEXT = 900 };
+enum { AIMS = 9, ARM = 30, BLINK_MS = 250, LOOK_MS = 10, PRESS_MS = 100, HOLD_MS = 400, LIFT_MS = 300, LANDING_MS = 100, NEAR_MS = 500, KEPT = 15, TEXT = 900 };
 
 static uint32_t now_ms(void)
 {
@@ -87,11 +89,23 @@ static void own(const dgx_screen_t *s, int x, int y, int16_t *ox, int16_t *oy)
     *ox = (int16_t)(s->dir_x == DgxScreenRightLeft ? w - 1 - ax : ax), *oy = (int16_t)(s->dir_y == DgxScreenBottomTop ? h - 1 - ay : ay);
 }
 
+/* a showing that was no press, the finger seen again after so long: near the glass (a blink), or a quick touch */
+static void showed(uint32_t seen_ms, uint32_t gone_ms, uint32_t *blink)
+{
+    if (gone_ms >= NEAR_MS) {
+        ESP_LOGI(TAG, "a quick touch, too short for a press: seen %u ms, gone %u", (unsigned)seen_ms, (unsigned)gone_ms);
+        return;
+    }
+    ESP_LOGI(TAG, "near the glass: seen %u ms, gone %u", (unsigned)seen_ms, (unsigned)gone_ms);
+    if (seen_ms > *blink) *blink = seen_ms;
+}
+
 /*
  * A touch on the target at x, y: the device's point on average while it is held; the longest it showed a finger before
  * a press (a blink) and lost one held (a gap). The last showing before the press, lost for less than LANDING_MS, is the
- * finger landing, not near the glass: no blink (on the 10" it made 99 ms of one, and 120 ms before every press). Each
- * blink and landing logged. shown: a pointer to show where the panel sees it, or NULL.
+ * finger landing, not near the glass: no blink (on the 10" it made 99 ms of one, and 120 ms before every press); one
+ * lost for NEAR_MS and longer is a quick touch: no blink either. Each of them logged. shown: a pointer to show where the
+ * panel sees it, or NULL.
  */
 static bool aim(dgx_di_device_t *d, dgx_screen_t *s, const dgx_di_pointer_t *shown, int x, int y, int *rx, int *ry, uint32_t *blink, uint32_t *gap)
 {
@@ -112,20 +126,12 @@ static bool aim(dgx_di_device_t *d, dgx_screen_t *s, const dgx_di_pointer_t *sho
         }
         const bool sees = look(d, &px, &py);
         if (sees && !seeing) {
-            /* seen again: the showing before it was a blink unless this is the press it landed into (told at the press) */
-            if (shown_ms && t - gone_at >= LANDING_MS) {
-                ESP_LOGI(TAG, "near the glass: seen %u ms, gone %u", (unsigned)shown_ms, (unsigned)(t - gone_at));
-                if (shown_ms > *blink) *blink = shown_ms;
-                shown_ms = 0;
-            }
+            /* seen again: the showing before it is told now unless this may be the press it landed into (told at the press) */
+            if (shown_ms && t - gone_at >= LANDING_MS) showed(shown_ms, t - gone_at, blink), shown_ms = 0;
             run = t, seeing = true;
         }
         if (!sees && seeing) {
-            if (shown_ms) {
-                /* two showings and no press between: the earlier one a blink */
-                ESP_LOGI(TAG, "near the glass: seen %u ms, gone %u", (unsigned)shown_ms, (unsigned)(run - gone_at));
-                if (shown_ms > *blink) *blink = shown_ms;
-            }
+            if (shown_ms) showed(shown_ms, run - gone_at, blink); /* two showings and no press between: the earlier one */
             shown_ms = t - run, gone_at = t, seeing = false;
         }
         if (sees && shown) {
@@ -134,12 +140,8 @@ static bool aim(dgx_di_device_t *d, dgx_screen_t *s, const dgx_di_pointer_t *sho
             dgx_fill_rectangle(s, sx - 1, sy - 1, 3, 3, white);
         }
         if (sees && t - run >= PRESS_MS) {
-            if (shown_ms && run - gone_at < LANDING_MS) {
-                ESP_LOGI(TAG, "landing: seen %u ms, lost %u, then pressed", (unsigned)shown_ms, (unsigned)(run - gone_at));
-            } else if (shown_ms) {
-                ESP_LOGI(TAG, "near the glass: seen %u ms, gone %u", (unsigned)shown_ms, (unsigned)(run - gone_at));
-                if (shown_ms > *blink) *blink = shown_ms;
-            }
+            /* one lost for longer was told as the finger was seen again */
+            if (shown_ms) ESP_LOGI(TAG, "landing: seen %u ms, lost %u, then pressed", (unsigned)shown_ms, (unsigned)(run - gone_at));
             break;
         }
     }

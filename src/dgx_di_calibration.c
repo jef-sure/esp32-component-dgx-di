@@ -11,6 +11,11 @@
 #include "dgx_di.h"
 
 enum { AIMS_MAX = 25 }; /* a grid of 5 x 5 at most: the stack of a small chip's task holds it */
+/*
+ * Down after so long on a panel that shows a finger near the glass, whatever its longest: a quick tap is 40 to 80 ms on
+ * the glass, and a wait past the longest blink measured lost it. The blinks known are of 10 to 22 ms, one of 44.
+ */
+enum { DOWN_MS = 30 };
 enum { UP_MS = 30 };    /* up after so long at least: the 10" lost a finger held for 132 ms in one measure, never in another; not more, or two
                            quick taps of a key are one (the 7" saw a lift of 40 ms between them) */
 
@@ -138,8 +143,8 @@ void dgx_di_calibration_steady(dgx_di_calibration_t *c, int blink_ms, int gap_ms
 {
     blink_ms = blink_ms < 0 ? 0 : blink_ms > 60000 ? 60000 : blink_ms, gap_ms = gap_ms < 0 ? 0 : gap_ms > 60000 ? 60000 : gap_ms;
     c->blink_ms = (uint16_t)blink_ms, c->gap_ms = (uint16_t)gap_ms;
-    /* past the longest by 20 ms, in tens; up never sooner than UP_MS: a measure may see no gap the panel has another time */
-    c->down_ms = (uint16_t)(blink_ms ? (blink_ms + 29) / 10 * 10 : 0);
+    c->down_ms = (uint16_t)(blink_ms ? DOWN_MS : 0);
+    /* past the longest by 20 ms, in tens; never sooner than UP_MS: a measure may see no gap the panel has another time */
     c->up_ms   = (uint16_t)(gap_ms ? (gap_ms + 29) / 10 * 10 : 0);
     if (c->up_ms < UP_MS) c->up_ms = UP_MS;
 }

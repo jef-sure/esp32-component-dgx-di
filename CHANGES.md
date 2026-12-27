@@ -1,5 +1,29 @@
 # Changes
 
+## 0.3.1 - 2026-12-27
+
+No call of DGX-DI changes. Checked by the host tests, one of them new, the
+measure of a calibration with a made-up finger and clock; by a program of
+every part of DGX-DI built with ESP-IDF 5.5.5, 6.0.3 and 6.1 for the ESP32 and
+the ESP32-P4, and with 5.5.5 and 6.1 for the linux target; by
+examples/touch_check built with 5.5.5, 6.0.3 and 6.1 for the ESP32-S3, its
+round board and the linux target with 6.1, and worked through by its script on
+the computer; with DGX 0.13.3, all with no warning. Not run on a board.
+
+Fixed:
+
+- **Quick taps were lost on some boards.** A calibration could make the
+  pointer wait 50 to 130 ms before a finger counted as down, and a quick tap is
+  on the glass for 40 to 80 ms. `dgx_di_calibration_steady()` makes `down_ms`
+  30 now if the panel showed a finger near the glass, and 0 if not, whatever
+  `blink_ms` says. A program whose calibration is made with that call, as
+  jef-sure/boards does, needs nothing else. A calibration pasted into a program
+  keeps the `down_ms` it was printed with: write 30 there if it is more.
+- **The measure of a calibration took a quick touch of a target for the panel
+  seeing a finger near the glass**, and `blink_ms` came out at 60 to 100 ms. A
+  touch too short for a press, with the target touched again half a second
+  later or more, is told in the log as a quick touch and not counted.
+
 ## 0.3.0 - 2026-12-25
 
 On DGX 0.13, the first with the names and forms DGX 1.0 will keep. DGX-DI

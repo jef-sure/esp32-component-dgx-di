@@ -16,6 +16,16 @@ static int fake_read(dgx_di_device_t *device, dgx_di_point_t *points, int max)
     return 0;
 }
 
+/* two quick taps of a finger, by the clock of the test */
+static uint32_t tap_ms;
+
+static int tapped(dgx_di_device_t *device, dgx_di_point_t *points, int max)
+{
+    if (!((tap_ms >= 100 && tap_ms < 140) || (tap_ms >= 220 && tap_ms < 260))) return 0;
+    points[0] = (dgx_di_point_t){.x = 800, .y = 400, .id = DGX_DI_NO_ID};
+    return 1;
+}
+
 static dgx_di_device_t device = {.read = fake_read, .fingers = 10, .x_min = 0, .x_max = 1663, .y_min = 0, .y_max = 895};
 enum { W = 800, H = 1280 };
 
@@ -219,13 +229,31 @@ int main(void)
     /* how to steady it, from how it blinked */
     {
         dgx_di_calibration_steady(&c, 56, 90);
-        CHECK(c.blink_ms == 56 && c.gap_ms == 90 && c.down_ms == 80 && c.up_ms == 110);
+        CHECK(c.blink_ms == 56 && c.gap_ms == 90 && c.down_ms == 30 && c.up_ms == 110);
         dgx_di_calibration_steady(&c, 0, 0);
         CHECK(c.down_ms == 0 && c.up_ms == 30); /* up after 30 at least */
         dgx_di_calibration_steady(&c, 0, 20);
         CHECK(c.up_ms == 40);
         dgx_di_calibration_steady(&c, 0, 45);
         CHECK(c.up_ms == 70); /* 45 and 20, in tens up */
+    }
+
+    /* two quick taps, 40 ms each and 80 between, read every 10 ms: both told, however long the panel blinked */
+    for (int blink = 0; blink <= 100; blink += 20) {
+        const dgx_screen_t screen = {.width = W, .height = H, .dir_x = DgxScreenLeftRight, .dir_y = DgxScreenTopBottom};
+        dgx_di_device_t    panel  = device;
+        dgx_di_pointer_t   p;
+        int                pressed = 0, released = 0;
+        panel.read = tapped;
+        CHECK(dgx_di_calibration_make(&c, &panel, W, H, aims, targets(aims, 0, exact)));
+        dgx_di_calibration_steady(&c, blink, 0);
+        dgx_di_pointer_init(&p, &panel, 0, &screen);
+        CHECK(dgx_di_pointer_calibrate(&p, &c));
+        for (tap_ms = 0; tap_ms < 400; tap_ms += 10) {
+            dgx_di_pointer_read(&p, tap_ms);
+            pressed += p.fingers[0].pressed, released += p.fingers[0].released;
+        }
+        CHECK(pressed == 2 && released == 2);
     }
 
     /* in words and as C: the whole length, cut to the room given */
@@ -237,13 +265,13 @@ int main(void)
         char      text[1000], cut[40];
         const int len = dgx_di_calibration_text(&c, text, sizeof text);
         CHECK(len == (int)strlen(text) && len < 400);
-        CHECK(strstr(text, "800x1280") && strstr(text, "swapped, its y the other way") && strstr(text, "3 rounds") && strstr(text, "for up to 90 ms: down after 80 ms, up after 110"));
+        CHECK(strstr(text, "800x1280") && strstr(text, "swapped, its y the other way") && strstr(text, "3 rounds") && strstr(text, "for up to 90 ms: down after 30 ms, up after 110"));
         dgx_di_calibration_steady(&c, 0, 132);
         dgx_di_calibration_text(&c, text, sizeof text);
         CHECK(strstr(text, "no finger before a press, and lost one held for up to 132 ms: up after 160 ms.") != NULL);
         dgx_di_calibration_steady(&c, 56, 0);
         dgx_di_calibration_text(&c, text, sizeof text);
-        CHECK(strstr(text, "for up to 56 ms before a press, and never lost one held: down after 80 ms, up after 30.") != NULL);
+        CHECK(strstr(text, "for up to 56 ms before a press, and never lost one held: down after 30 ms, up after 30.") != NULL);
         dgx_di_calibration_steady(&c, 0, 0);
         dgx_di_calibration_text(&c, text, sizeof text);
         CHECK(strstr(text, "neither showed a finger before a press nor lost one held: up after 30 ms.") != NULL);

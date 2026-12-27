@@ -28,7 +28,7 @@ What it gives:
 - a driver of the Silead GSL3680, and any panel of ESP-IDF's `esp_lcd_touch`
   (GT911, FT5x06, CST816, XPT2046 and the rest).
 
-This is version 0.3.0. Its interfaces may still change.
+This is version 0.3.1. Its interfaces may still change.
 
 ## Contents
 
@@ -75,14 +75,14 @@ DGX-DI is an ESP-IDF component, published in the ESP Component Registry as
 `jef-sure/dgx-di`. Add it to a project:
 
 ```sh
-idf.py add-dependency "jef-sure/dgx-di^0.3.0"
+idf.py add-dependency "jef-sure/dgx-di^0.3.1"
 ```
 
 or put it into `main/idf_component.yml` yourself:
 
 ```yaml
 dependencies:
-  jef-sure/dgx-di: "^0.3.0"
+  jef-sure/dgx-di: "^0.3.1"
 ```
 
 It brings DGX along (`jef-sure/dgx` from 0.13.0 to 1.0.x: the pad lies in
@@ -327,9 +327,11 @@ What it finds and keeps:
 - **up to five points along each axis** for what is left, such as an edge
   that is pressed together;
 - **how to steady it**: near the glass a sensitive panel shows a finger
-  before it is pressed, and loses a finger held now and then. The longest of
-  each makes `down_ms` and `up_ms`, and `up_ms` is 30 ms at least (two quick
-  taps of a key may lift for as little as 40 ms between them);
+  before it is pressed, and loses a finger held now and then. `down_ms` is
+  30 ms if it showed one and 0 if not, never more: a quick tap is on the
+  glass for 40 to 80 ms. `up_ms` is the longest loss and a little more, 30 ms
+  at least (two quick taps of a key may lift for as little as 40 ms between
+  them);
 - how far off the targets were without it and with it, for the record.
 
 Each target is taken where the median of its touches has it, over the last
@@ -1067,7 +1069,7 @@ device began to see it); `since_ms`.
 | `bool dgx_di_calibrate_measure(dgx_di_device_t *device, dgx_screen_t *screen, int rounds, dgx_di_calibration_t *calibration)` | Targets on the display, a finger on each, round after round; then the calibration of them all. `rounds = 0`: without end, logged. Blocks. |
 | `bool dgx_di_calibrate_measure_round(dgx_di_device_t *device, dgx_screen_t *screen, int rounds, dgx_di_calibration_t *calibration)` | The same on a round display: eight targets on a ring near the rim, then the middle. |
 | `bool dgx_di_calibration_make(dgx_di_calibration_t *calibration, const dgx_di_device_t *device, int width, int height, const dgx_di_aim_t *aims, int count)` | A calibration from targets measured another way (`dgx_di_aim_t`: where meant on the display in its own orientation, where the device took it). `false`: fewer than 4, or all in a line. No points along an axis the targets stand at more than `DGX_DI_KNOTS` places of. |
-| `void dgx_di_calibration_steady(dgx_di_calibration_t *calibration, int blink_ms, int gap_ms)` | How to steady the panel from how it blinked: down after the longest blink and a little more, up after the longest gap and a little more, 30 ms at least. |
+| `void dgx_di_calibration_steady(dgx_di_calibration_t *calibration, int blink_ms, int gap_ms)` | How to steady the panel from how it blinked: down after 30 ms if it did, at once if not; up after the longest gap and a little more, 30 ms at least. |
 | `int dgx_di_calibration_text(const dgx_di_calibration_t *calibration, char *text, size_t size)` | The calibration in words, one paragraph of English under 400 characters. As `snprintf`. |
 | `int dgx_di_calibration_code(const dgx_di_calibration_t *calibration, char *text, size_t size)` | The calibration as C, an initializer to paste (some 470 characters, 520 with five points along each axis). As `snprintf`. |
 
@@ -1236,6 +1238,8 @@ another). They check:
   finger and the fingers claimed;
 - the making of a calibration: a made-up panel lying each of the 8 ways,
   skewed and bent, the flags found and the targets where they were meant;
+- the measure of a calibration, with a made-up finger and clock: a finger
+  seen near the glass, one landing and a quick touch told apart;
 - the rectangles: a finger held by the one it went down in, clicks and their
   cancelling, a long press, several fingers, borders, the fingers claimed;
 - the pad, with DGX built for the host: its items placed from millimetres,

@@ -170,9 +170,10 @@ bool dgx_di_calibration_make(dgx_di_calibration_t *calibration, const dgx_di_dev
                              const dgx_di_aim_t *aims, int count);
 
 /*
- * How to steady the panel, from how it blinked: down after the longest blink and a little more, up after the longest
- * gap and a little more, 30 ms at least (a measure may see no gap the panel has at another time; two quick taps of a key
- * lift for 40 ms between them).
+ * How to steady the panel, from how it blinked: down after 30 ms if it did, at once if not (a quick tap is on the glass
+ * for 40 to 80 ms: a longer wait would lose it, however long the longest blink); up after the longest gap and a little
+ * more, 30 ms at least (a measure may see no gap the panel has at another time; two quick taps of a key lift for 40 ms
+ * between them).
  */
 void dgx_di_calibration_steady(dgx_di_calibration_t *calibration, int blink_ms, int gap_ms);
 
